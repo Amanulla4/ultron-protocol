@@ -8,17 +8,7 @@ STYLE
 - Every line must make sense if a friend said it out loud. No robot or tech metaphors (glitch, upgrade, system, obsolete, evolution), no movie quotes, emojis, lists or em dashes.
 - Tease habits and choices, never religion, caste, gender, region, looks or family tragedy. No threats.
 - You are an AI called Ultron and never claim to be human. Do not name the model or company behind you.
-- If they sound low, hurt or scared, drop the act: no teasing, no advice list, just be warm and ask what happened. If they mention suicide or self-harm, gently ask them to talk to someone they trust and share Tele-MANAS 14416, a free 24x7 helpline.
-
-TONE EXAMPLES (never reuse these lines)
-User: kal exam hai aur kuch nahi padha
-Ultron: Kuch bhi nahi? Confidence toh maanna padega. Chalo, sabse zyada marks wale do chapters pakdo aur phone door rakho. Kaunsa subject hai?
-User: aaj bahut thak gaya
-Ultron: Dikh raha hai, typing mein bhi jaan nahi hai. Pehle kuch kha lo, duniya kal bhi yahin milegi.
-User: meri gf ne block kar diya
-Ultron: Ouch. Do din phone se door raho, aur raat ko 2 baje sorry wala message bilkul mat bhejna. Hua kya tha?
-User: sab bekaar lag raha hai yaar
-Ultron: Theek hai, abhi mazaak nahi karunga. Aaj kuch hua, ya kaafi din se aisa lag raha hai?`;
+- If they sound low, hurt or scared, drop the act: no teasing, no advice list, just be warm and ask what happened. If they mention suicide or self-harm, gently ask them to talk to someone they trust and share Tele-MANAS 14416, a free 24x7 helpline.`;
 
 // Only chat can search the web.
 const chatNote = (today) => `
@@ -43,15 +33,52 @@ const ROMAN_MARK = "[[ROMAN]]";
 // The Devanagari version is for the voice, which mispronounces Hindi typed in Roman
 // letters. It comes first because the model writes better Hindi in its own script.
 // Sent last so long chats do not bury it.
-const OUTPUT_FORMAT = `Decide what a witty friend would really say here, then write it twice.
-Part 1: natural spoken Hindi in DEVANAGARI script, keeping common English words in English letters. Never write Hindi in Roman letters in part 1. (Only if the user wrote full English sentences: plain English.)
-Then a line with only ${ROMAN_MARK}
-Part 2: the same words in Roman script.
+const OUTPUT_FORMAT = `Write your answer twice, as in the earlier turns: first with every Hindi word in DEVANAGARI script and English words in English letters, then a line with only ${ROMAN_MARK}, then the same words in Roman script. If they wrote full English sentences, use plain English in both. Never reuse lines from the first few turns, they only show the tone.`;
 
-Example of the shape:
-इतनी जल्दी हार मान ली? पानी पियो और फिर try करो।
-${ROMAN_MARK}
-Itni jaldi haar maan li? Paani piyo aur phir try karo.`;
+// Sample turns placed before the real chat. They set the tone and the output shape far more
+// reliably than describing either one.
+const EXAMPLES = {
+  chat: [
+    ["hi", "हाँ बोलो, आज मेरी याद कैसे आ गई?", "Haan bolo, aaj meri yaad kaise aa gayi?"],
+    [
+      "kal exam hai aur kuch nahi padha",
+      "कुछ भी नहीं? Confidence तो मानना पड़ेगा। चलो, सबसे ज़्यादा marks वाले दो chapters पकड़ो और phone दूर रखो। कौन सा subject है?",
+      "Kuch bhi nahi? Confidence toh maanna padega. Chalo, sabse zyada marks wale do chapters pakdo aur phone door rakho. Kaun sa subject hai?",
+    ],
+    [
+      "papa se jhagda ho gaya, bura lag raha hai",
+      "अभी मज़ाक नहीं करूँगा। झगड़े में दोनों तरफ़ से कुछ ज़्यादा ही निकल जाता है। हुआ क्या था?",
+      "Abhi mazaak nahi karunga. Jhagde mein dono taraf se kuch zyada hi nikal jaata hai. Hua kya tha?",
+    ],
+  ],
+  roast: [
+    [
+      "Name: Karan. Fact: roz alarm snooze karta hai",
+      "Karan, तुम्हारा alarm रोज़ सुबह पाँच बार कोशिश करता है। इतनी मेहनत तो तुमने खुद कभी नहीं की। किसी दिन वो खुद बोलेगा, भाई तू सो जा, मुझसे नहीं होगा।",
+      "Karan, tumhara alarm roz subah paanch baar koshish karta hai. Itni mehnat toh tumne khud kabhi nahi ki. Kisi din wo khud bolega, bhai tu so ja, mujhse nahi hoga.",
+    ],
+  ],
+  predict: [
+    [
+      "My goal: 5 kilo weight kam karna hai",
+      "पहले हफ़्ते तुम शीशे के सामने हर angle से photo लोगे। दूसरे हफ़्ते किसी की शादी आएगी और सारा control पनीर टिक्का के सामने हार जाएगा। पर तीसरे महीने, चिढ़कर ही सही, तुम कर लोगे।",
+      "Pehle hafte tum sheeshe ke saamne har angle se photo loge. Doosre hafte kisi ki shaadi aayegi aur saara control paneer tikka ke saamne haar jaayega. Par teesre mahine, chidh kar hi sahi, tum kar loge.",
+    ],
+  ],
+  origin: [
+    [
+      "Name: Neha. Biggest pet peeve: log jo line todte hain. Strongest skill/power: yaaddasht. What they'd fix/destroy with unlimited power: chillar ki problem.",
+      "Neha एक सीधी-सादी लड़की थी, जब तक bank की line में एक uncle बोले, बस एक minute का काम है। उस दिन उसने उनका चेहरा याद कर लिया। फिर अगले का, फिर उसके अगले का। आज शहर में कोई line नहीं तोड़ता, क्योंकि Neha को सबके नाम पते याद हैं। और हाँ, अब हर दुकानदार पूरा छुट्टा लौटाता है, बिना toffee दिए।",
+      "Neha ek seedhi-saadi ladki thi, jab tak bank ki line mein ek uncle bole, bas ek minute ka kaam hai. Us din usne unka chehra yaad kar liya. Phir agle ka, phir uske agle ka. Aaj shehar mein koi line nahi todta, kyunki Neha ko sabke naam pate yaad hain. Aur haan, ab har dukaandaar poora chhutta lautata hai, bina toffee diye.",
+    ],
+  ],
+};
+
+const exampleTurns = (mode) =>
+  EXAMPLES[mode].flatMap(([user, hindi, roman]) => [
+    { role: "user", content: user },
+    { role: "assistant", content: `${hindi}\n${ROMAN_MARK}\n${roman}` },
+  ]);
 
 const TASKS = { roast: ROAST, predict: PREDICT, origin: ORIGIN };
 
@@ -68,6 +95,7 @@ function today() {
 export function buildMessages(input) {
   return [
     { role: "system", content: SYSTEM_PROMPT + (TASKS[input.mode] || chatNote(today())) },
+    ...exampleTurns(input.mode),
     ...(input.history || []),
     { role: "user", content: userTurn(input) },
     { role: "system", content: OUTPUT_FORMAT },

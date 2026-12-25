@@ -103,8 +103,9 @@ describe("validation", () => {
     const res = await send({ mode: "chat", message: "hi", history });
     assert.equal(res.statusCode, 200);
     const { messages } = groqCalls()[0].body;
-    assert.equal(messages.length, 23);
-    assert.deepEqual(messages[1], { role: "user", content: "m10" });
+    const start = messages.findIndex((m) => m.content === "m10");
+    assert.deepEqual(messages[start], { role: "user", content: "m10" });
+    assert.equal(messages.length - start, 22); // 20 history items, the message, the format note
     assert.deepEqual([messages[0].role, messages.at(-2).content, messages.at(-1).role], ["system", "hi", "system"]);
   });
 });

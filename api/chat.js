@@ -58,6 +58,7 @@ const isToolFailure = (err) => err instanceof UpstreamError && err.reason === "t
 async function trackedGroq(stats, messages, options) {
   stats.groq_calls++;
   const data = await callGroq(messages, options);
+  if (data.model) stats.model = data.model;
   stats.prompt_tokens += data.usage?.prompt_tokens || 0;
   stats.completion_tokens += data.usage?.completion_tokens || 0;
   stats.total_tokens += data.usage?.total_tokens || 0;
