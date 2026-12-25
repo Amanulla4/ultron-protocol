@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import handler from "../api/chat.js";
+import { isEnglish } from "../api/_lib/prompts.js";
 import { resetRateLimit } from "../api/_lib/rateLimit.js";
 
 const GROQ = "https://api.groq.com/openai/v1/chat/completions";
@@ -318,4 +319,13 @@ describe("Gemini", () => {
     assert.equal(sent(groqCalls()[0].body).extra_content, undefined);
     assert.equal(groqCalls()[0].body.tools, undefined);
   });
+});
+
+it("tells English sentences from Hinglish and other languages", () => {
+  for (const text of ["What do you think about humans?", "Could you help me sleep better?", "tell me a joke"]) {
+    assert.equal(isEnglish(text), true, text);
+  }
+  for (const text of ["hello", "what is this yaar", "weekend pe kya karu?", "coffee ya chai", "life me problem", "¿Qué piensas de los humanos?", "तुला मराठी येते का?"]) {
+    assert.equal(isEnglish(text), false, text);
+  }
 });

@@ -54,6 +54,23 @@ SHAPE for any other language: write the reply once, without ${ROMAN_MARK}.
 
 Sound as easy and natural as the samples, but never reuse a sentence from them or from your own earlier replies.`;
 
+const ENGLISH = `LANGUAGE: Their latest message is in English, so reply in natural spoken English only, even though the samples and earlier replies are in Hinglish. Write the reply once, without ${ROMAN_MARK}. Stay as easy and dry as the samples, and never reuse a sentence.`;
+
+const ENGLISH_WORDS = new Set(
+  "the a an is am was were be been i you he she we they it my your our their this that these those what why how who when where which do does did can could would should will have has had of for with about from and but not if in on at there any some tell give".split(" "),
+);
+const HINDI_WORDS = new Set(
+  "hai hain ho hu hoon tha thi ka ki ke ko se mein kya kyu kyun kaise kaun kab kahan nahi nhi mat aur par toh bhi yaar bhai mujhe tum tumhe mera meri tera batao bata karo karu kar raha rahi rahe hindi hinglish".split(" "),
+);
+
+// The model tends to answer English in Hinglish, because the samples are, so plain English
+// sentences are recognised here. Anything doubtful counts as Hinglish.
+export function isEnglish(message) {
+  const words = message.toLowerCase().match(/\p{L}+/gu) || [];
+  if (words.length < 3 || words.some((word) => HINDI_WORDS.has(word))) return false;
+  return words.filter((word) => ENGLISH_WORDS.has(word)).length / words.length >= 0.3;
+}
+
 // Samples set the tone and the output shape far more reliably than describing either one.
 const EXAMPLES = {
   chat: [
@@ -141,7 +158,7 @@ export function buildMessages(input) {
     { role: "system", content: SYSTEM_PROMPT + (TASKS[input.mode] || chatNote(today())) + samples(input.mode) },
     ...(input.history || []).map(historyTurn),
     { role: "user", content: userTurn(input) },
-    { role: "system", content: OUTPUT_FORMAT },
+    { role: "system", content: input.mode === "chat" && isEnglish(input.message) ? ENGLISH : OUTPUT_FORMAT },
   ];
 }
 
