@@ -284,6 +284,9 @@ describe("Gemini", () => {
     mockFetch({ gemini: [answer("Namaste.")] });
     assert.equal((await send({ mode: "chat", message: "hi" })).body.text, "Namaste.");
     assert.equal(groqCalls().length, 0);
+    const { messages } = calls[0].body;
+    assert.deepEqual(messages.map((m) => m.role), ["system", "user"]);
+    assert.match(messages[0].content, /You are ULTRON[^]*SHAPE for Hinglish/);
   });
 
   for (const [label, problem] of [["busy", failure(429, 429)], ["refusing", failure(400, 400)], ["too slow", timeout()]]) {

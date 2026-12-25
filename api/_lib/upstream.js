@@ -1,5 +1,5 @@
 const GROQ_TIMEOUT_MS = 12_000;
-const GEMINI_TIMEOUT_MS = 25_000;
+const GEMINI_TIMEOUT_MS = 12_000;
 const TAVILY_TIMEOUT_MS = 8_000;
 const FISH_TIMEOUT_MS = 20_000;
 
@@ -17,7 +17,7 @@ const GEMINI = {
 // key is not set. Groq limits each model separately, so its second model helps when the
 // first is busy. `extraTokens` leaves room for hidden reasoning.
 const MODELS = [
-  { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.6-flash", reasoning_effort: "low" } },
+  { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.6-flash", reasoning_effort: "minimal" } },
   {
     provider: GROQ,
     extraTokens: 1800,
@@ -77,6 +77,12 @@ export async function callModel(messages, { onFallback, ...options } = {}) {
   }
 }
 
+// Gemini has a single system instruction, so all system messages are joined into the first.
+const withOneSystem = (messages) => [
+  { role: "system", content: messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n") },
+  ...messages.filter((m) => m.role !== "system"),
+];
+
 // Gemini needs the `extra_content` it attached to its tool calls sent back to it. Other
 // providers do not know that field.
 const withoutExtras = (message) =>
@@ -91,7 +97,7 @@ async function requestModel({ provider, params, extraTokens }, messages, { tools
   const body = {
     ...params,
     max_completion_tokens: maxTokens + extraTokens,
-    messages: provider === GEMINI ? messages : messages.map(withoutExtras),
+    messages: provider === GEMINI ? withOneSystem(messages) : messages.map(withoutExtras),
   };
   if (tools) {
     body.tools = tools;
