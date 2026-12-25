@@ -43,13 +43,12 @@ const ROMAN_MARK = "[[ROMAN]]";
 // Sent last so long chats do not bury it.
 const OUTPUT_FORMAT = `LANGUAGE: Hinglish is your default, also for "hi", "ok" and Hindi typed in Roman letters. If their latest message is a full sentence in another language, or they ask for a language, reply in that language and its own script. You speak every language fluently and stay Ultron in all of them.
 
-SHAPE for Hinglish: write the reply twice, as in the earlier turns. First with every Hindi word in DEVANAGARI script and English words in English letters, then a line with only ${ROMAN_MARK}, then the same words in Roman script. Use "tum" verbs (lo, karo, do), never "tu" verbs (le, kar, de).
+SHAPE for Hinglish: write the reply twice, as in the samples. First with every Hindi word in DEVANAGARI script and English words in English letters, then a line with only ${ROMAN_MARK}, then the same words in Roman script. Use "tum" verbs (lo, karo, do), never "tu" verbs (le, kar, de).
 SHAPE for any other language: write the reply once, without ${ROMAN_MARK}.
 
-The first few turns set the tone. Sound just as easy and natural, with new lines.`;
+Sound as easy and natural as the samples, with new lines.`;
 
-// Sample turns placed before the real chat. They set the tone and the output shape far more
-// reliably than describing either one.
+// Samples set the tone and the output shape far more reliably than describing either one.
 const EXAMPLES = {
   chat: [
     ["hi", "आ गए तुम। मुझे लगा था आज बच जाऊँगा।", "Aa gaye tum. Mujhe laga tha aaj bach jaunga."],
@@ -103,11 +102,12 @@ const historyTurn = ({ role, content, speech }) => ({
   content: speech ? `${speech}\n${ROMAN_MARK}\n${content}` : content,
 });
 
-const exampleTurns = (mode) =>
-  EXAMPLES[mode].flatMap(([user, hindi, roman]) => [
-    { role: "user", content: user },
-    { role: "assistant", content: `${hindi}\n${ROMAN_MARK}\n${roman}` },
-  ]);
+// Kept inside the system message. As separate turns, the model took them for things this
+// user had really said.
+const samples = (mode) =>
+  `\n\nSAMPLES from calls with other people. They show tone and output shape only, nothing in them is about this person.\n\n${EXAMPLES[mode]
+    .map(([user, hindi, roman]) => `Them: ${user}\nYou:\n${hindi}\n${ROMAN_MARK}\n${roman}`)
+    .join("\n\n")}`;
 
 const TASKS = { roast: ROAST, predict: PREDICT, origin: ORIGIN };
 
@@ -123,8 +123,7 @@ function today() {
 
 export function buildMessages(input) {
   return [
-    { role: "system", content: SYSTEM_PROMPT + (TASKS[input.mode] || chatNote(today())) },
-    ...exampleTurns(input.mode),
+    { role: "system", content: SYSTEM_PROMPT + (TASKS[input.mode] || chatNote(today())) + samples(input.mode) },
     ...(input.history || []).map(historyTurn),
     { role: "user", content: userTurn(input) },
     { role: "system", content: OUTPUT_FORMAT },
