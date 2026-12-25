@@ -290,18 +290,25 @@ describe("Gemini", () => {
   });
 
   for (const [label, problem] of [["busy", failure(429, 429)], ["refusing", failure(400, 400)], ["too slow", timeout()]]) {
-    it(`hands over to Groq when it is ${label}`, async () => {
-      mockFetch({ gemini: [problem], groq: [answer("Groq here.")] });
+    it(`hands over to Groq when both its models are ${label}`, async () => {
+      mockFetch({ gemini: [problem, problem], groq: [answer("Groq here.")] });
       assert.equal((await send({ mode: "chat", message: "hi" })).body.text, "Groq here.");
       assert.ok(JSON.parse(logs[0]).fallback_reason);
     });
   }
 
+  it("is not asked again in the same request once a model has failed", async () => {
+    mockFetch({ gemini: [timeout(), toolCall(), answer("CSK.")], tavily: [searchHit] });
+    assert.equal((await send({ mode: "chat", message: "ipl?" })).body.text, "CSK.");
+    const asked = calls.filter((c) => c.url === GEMINI).map((c) => c.body.model);
+    assert.deepEqual(asked, ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite"]);
+  });
+
   it("gets its tool call back unchanged and no tools, while Groq gets only known fields", async () => {
     const search = toolCall();
     const extra_content = { google: { thought_signature: "sig" } };
     search.body.choices[0].message.tool_calls[0].extra_content = extra_content;
-    mockFetch({ gemini: [search, failure(503, 503)], tavily: [searchHit], groq: [answer("CSK.")] });
+    mockFetch({ gemini: [search, failure(503, 503), failure(503, 503)], tavily: [searchHit], groq: [answer("CSK.")] });
     assert.equal((await send({ mode: "chat", message: "ipl?" })).body.text, "CSK.");
 
     const second = calls.filter((c) => c.url === GEMINI)[1].body;

@@ -56,9 +56,10 @@ function readReply(data) {
 const isToolFailure = (err) => err instanceof UpstreamError && err.reason === "tool_use_failed";
 
 // Records token use and call count for the log line. `stats` never holds any text.
-async function trackedCall(stats, messages, options) {
+async function trackedCall(stats, failed, messages, options) {
   stats.model_calls++;
-  const data = await callModel(messages, { ...options, onFallback: (reason) => (stats.fallback_reason = reason) });
+  const data = await callModel(messages, { ...options, failed });
+  if (failed.size) stats.fallback_reason = [...failed.values()].join(",");
   if (data.model) stats.model = data.model;
   stats.prompt_tokens += data.usage?.prompt_tokens || 0;
   stats.completion_tokens += data.usage?.completion_tokens || 0;
@@ -68,11 +69,12 @@ async function trackedCall(stats, messages, options) {
 
 async function generateReply(input, stats) {
   const messages = buildMessages(input);
+  const failed = new Map();
   let searchResults = "";
   let result = { text: "", speech: null };
 
   try {
-    const first = await trackedCall(stats, messages, { tools: input.mode === "chat" ? tools : undefined });
+    const first = await trackedCall(stats, failed, messages, { tools: input.mode === "chat" ? tools : undefined });
     const reply = first.choices?.[0]?.message;
 
     if (reply?.tool_calls?.length) {
@@ -81,7 +83,7 @@ async function generateReply(input, stats) {
 
       // Second call: no tools included at all, so the model
       // structurally cannot attempt another tool call here.
-      const second = await trackedCall(stats, [
+      const second = await trackedCall(stats, failed, [
         ...messages,
         { role: "assistant", content: reply.content || "", tool_calls: reply.tool_calls },
         ...reply.tool_calls.map((call, i) => ({ role: "tool", tool_call_id: call.id, content: results[i] })),
@@ -99,7 +101,7 @@ async function generateReply(input, stats) {
   const plain = searchResults
     ? [...messages, { role: "system", content: `Live search results, for reference only:\n${searchResults}` }]
     : messages;
-  result = readReply(await trackedCall(stats, plain, { maxTokens: 2000 }));
+  result = readReply(await trackedCall(stats, failed, plain, { maxTokens: 2000 }));
   if (!result.text) throw new UpstreamError("empty", "empty_reply");
   return result;
 }

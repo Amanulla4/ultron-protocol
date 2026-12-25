@@ -1,5 +1,5 @@
 const GROQ_TIMEOUT_MS = 12_000;
-const GEMINI_TIMEOUT_MS = 12_000;
+const GEMINI_TIMEOUT_MS = 8_000;
 const TAVILY_TIMEOUT_MS = 8_000;
 const FISH_TIMEOUT_MS = 20_000;
 
@@ -14,10 +14,12 @@ const GEMINI = {
 };
 
 // Tried in order. Gemini is the smartest and the best at Hinglish, and is skipped when its
-// key is not set. Groq limits each model separately, so its second model helps when the
-// first is busy. `extraTokens` leaves room for hidden reasoning.
+// key is not set. "minimal" thinking keeps it near 4 seconds; Gemini 3.8 Flash does not
+// allow that and took over 10. Free limits are counted per model, so a second model of
+// each provider helps when the first is busy. `extraTokens` leaves room for hidden reasoning.
 const MODELS = [
   { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.6-flash", reasoning_effort: "minimal" } },
+  { provider: GEMINI, extraTokens: 600, params: { model: "gemini-3.5-flash-lite", reasoning_effort: "minimal" } },
   {
     provider: GROQ,
     extraTokens: 1800,
@@ -59,9 +61,13 @@ async function post(url, { headers, body, timeoutMs, read = (res) => res.json() 
   }
 }
 
-// `onFallback` receives the short reason each time a model is given up on.
-export async function callModel(messages, { onFallback, ...options } = {}) {
-  const models = MODELS.filter(({ provider }) => provider !== GEMINI || process.env.GEMINI_API_KEY);
+// `failed` maps each model given up on to a short reason. Pass the same Map for a whole
+// request, so its later calls do not wait for those models again.
+export async function callModel(messages, { failed = new Map(), ...options } = {}) {
+  const models = MODELS.filter(
+    ({ provider, params }, i) =>
+      i === MODELS.length - 1 || (!failed.has(params.model) && (provider !== GEMINI || process.env.GEMINI_API_KEY)),
+  );
   for (const [i, model] of models.entries()) {
     try {
       return await requestModel(model, messages, options);
@@ -72,7 +78,7 @@ export async function callModel(messages, { onFallback, ...options } = {}) {
         err.code === "busy" ||
         (err.code === "upstream" && err.reason !== "tool_use_failed");
       if (!canSwitch || i === models.length - 1) throw err;
-      onFallback?.(err.reason);
+      failed.set(model.params.model, err.reason);
     }
   }
 }
