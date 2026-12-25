@@ -54,28 +54,52 @@ export function splitForSpeech(text, max = 160) {
 let playing = null;
 const audioCache = new Map();
 
+async function fetchPart(speech, token, part) {
+  const res = await fetch("/api/speak", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ speech, token, part }),
+    signal: AbortSignal.timeout(25_000),
+  });
+  if (!res.ok) throw new Error(`voice ${res.status}`);
+  return getCtx().decodeAudioData(await res.arrayBuffer());
+}
+
+function loadParts(speech, { token, parts }) {
+  let loading = audioCache.get(token);
+  if (!loading) {
+    loading = Array.from({ length: parts }, (_, i) => fetchPart(speech, token, i));
+    // Each failure is handled where the part is played. A failed load is not kept.
+    loading.forEach((p) => p.catch(() => audioCache.delete(token)));
+    if (audioCache.size >= 5) audioCache.delete(audioCache.keys().next().value);
+    audioCache.set(token, loading);
+  }
+  return loading;
+}
+
 // Plays through the AudioContext the click sounds already unlocked, because phones block
 // a new <audio> element that starts after a network request.
-async function playServerVoice(speech, voice, id) {
-  let audio = audioCache.get(voice);
-  if (!audio) {
-    const res = await fetch("/api/speak", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ speech, voice }),
-      signal: AbortSignal.timeout(25_000),
-    });
-    if (!res.ok) throw new Error(`voice ${res.status}`);
-    audio = await getCtx().decodeAudioData(await res.arrayBuffer());
-    if (audioCache.size >= 5) audioCache.delete(audioCache.keys().next().value);
-    audioCache.set(voice, audio);
-  }
-  if (id !== current) return;
+function playBuffer(audio) {
   const ctx = getCtx();
-  playing = ctx.createBufferSource();
-  playing.buffer = audio;
-  playing.connect(ctx.destination);
-  playing.start();
+  return new Promise((resolve) => {
+    playing = ctx.createBufferSource();
+    playing.buffer = audio;
+    playing.connect(ctx.destination);
+    playing.onended = resolve;
+    playing.start();
+  });
+}
+
+async function playServerVoice(speech, voice, id) {
+  const [first, ...rest] = loadParts(speech, voice);
+  const audio = await first; // a failure here falls back to the browser voice
+  if (id !== current) return;
+  await playBuffer(audio);
+  for (const part of rest) {
+    const next = await part.catch(() => null);
+    if (id !== current || !next) return;
+    await playBuffer(next);
+  }
 }
 
 // Takes the answer from askUltron. Uses the server voice when there is one, and the

@@ -3,6 +3,7 @@ import { BadRequest, validateBody } from "./_lib/validate.js";
 import { UpstreamError, callGroq, tavilySearch } from "./_lib/upstream.js";
 import { buildMessages, parseReply } from "./_lib/prompts.js";
 import { createVoiceToken } from "./_lib/voiceToken.js";
+import { splitSpeech } from "./_lib/splitSpeech.js";
 import { checkRateLimit, clientIp } from "./_lib/rateLimit.js";
 
 dotenv.config({ path: ".env.local", quiet: true });
@@ -147,7 +148,9 @@ export default async function handler(req, res) {
 
   try {
     const { text, speech } = await generateReply(input, stats);
-    return finish(200, { text, speech, voice: createVoiceToken(speech) });
+    const token = createVoiceToken(speech);
+    const voice = token ? { token, parts: splitSpeech(speech).length } : null;
+    return finish(200, { text, speech, voice });
   } catch (err) {
     const known = err instanceof UpstreamError;
     const code = known ? err.code : "internal";

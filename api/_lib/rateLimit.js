@@ -1,7 +1,7 @@
 // Per-IP fixed-window limit held in memory. Each serverless instance keeps its own
 // counts, so this stops casual abuse; the Vercel Firewall rule in the README is the
 // limit that is shared between instances.
-const WINDOWS = [
+const CHAT_WINDOWS = [
   { ms: 60_000, max: 15 },
   { ms: 3_600_000, max: 120 },
 ];
@@ -16,22 +16,22 @@ export function clientIp(req) {
 }
 
 // Returns 0 when the request is allowed, otherwise the seconds to wait.
-export function checkRateLimit(ip, now = Date.now()) {
+export function checkRateLimit(ip, windows = CHAT_WINDOWS, now = Date.now()) {
   let counters = hits.get(ip);
   if (!counters) {
     // Drop the oldest entry so the map cannot grow without bound.
     if (hits.size >= MAX_TRACKED) hits.delete(hits.keys().next().value);
-    counters = WINDOWS.map(() => ({ start: now, count: 0 }));
+    counters = windows.map(() => ({ start: now, count: 0 }));
     hits.set(ip, counters);
   }
 
   let waitMs = 0;
   counters.forEach((c, i) => {
-    if (now - c.start >= WINDOWS[i].ms) {
+    if (now - c.start >= windows[i].ms) {
       c.start = now;
       c.count = 0;
     }
-    if (c.count >= WINDOWS[i].max) waitMs = Math.max(waitMs, c.start + WINDOWS[i].ms - now);
+    if (c.count >= windows[i].max) waitMs = Math.max(waitMs, c.start + windows[i].ms - now);
   });
   if (waitMs > 0) return Math.ceil(waitMs / 1000);
 

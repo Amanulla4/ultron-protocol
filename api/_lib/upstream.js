@@ -102,6 +102,7 @@ export async function fishSpeech(text) {
     format: "mp3",
     mp3_bitrate: 64,
     latency: "balanced",
+    prosody: { volume: 6 },
   };
 
   const { ok, status, data } = await post("https://api.fish.audio/v1/tts", {

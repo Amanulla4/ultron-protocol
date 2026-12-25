@@ -73,8 +73,8 @@ Only the last 20 history items are used. Each `role` must be `user` or `assistan
 each `content` can have up to 2000 characters.
 
 Success returns `{ "text", "speech", "voice" }`. `speech` is the same reply written for a
-Hindi voice, and `voice` is a token that lets `POST /api/speak` with `{ speech, voice }`
-return it as MP3. Both can be `null`. Errors return `{ "error": "...", "code": "..." }`:
+Hindi voice, and `voice` is `{ token, parts }`, which lets
+`POST /api/speak` with `{ speech, token, part }` return each part as MP3. Both can be `null`. Errors return `{ "error": "...", "code": "..." }`:
 
 | Status | `code` | Meaning |
 | --- | --- | --- |
