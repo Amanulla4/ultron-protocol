@@ -2,11 +2,11 @@ const GROQ_TIMEOUT_MS = 12_000;
 const TAVILY_TIMEOUT_MS = 8_000;
 const FISH_TIMEOUT_MS = 20_000;
 
-// Qwen writes more natural Hindi. Groq limits each model separately, so when it is busy
-// or unavailable the second model can still answer.
+// Groq limits each model separately, so when the first is busy or unavailable the second
+// can still answer.
 const MODELS = [
-  { model: "qwen/qwen3.8-27b", reasoning_effort: "none" },
   { model: "openai/gpt-oss-120b", reasoning_effort: "medium", include_reasoning: false },
+  { model: "qwen/qwen3.8-27b", reasoning_effort: "none" },
 ];
 
 // `code` is what the browser receives; `reason` is a short upstream error code, safe to log.
@@ -58,7 +58,7 @@ async function requestGroq(model, messages, { tools, maxTokens = 1200 } = {}) {
   const body = {
     ...model,
     max_completion_tokens: maxTokens,
-    temperature: 0.8,
+    temperature: 0.7,
     messages,
   };
   if (tools) {
