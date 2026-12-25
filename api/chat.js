@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
 import { BadRequest, validateBody } from "./_lib/validate.js";
+import { UpstreamError, callGroq, tavilySearch } from "./_lib/upstream.js";
 import { checkRateLimit, clientIp } from "./_lib/rateLimit.js";
 
 dotenv.config({ path: ".env.local", quiet: true });
@@ -60,52 +61,84 @@ const tools = [
   },
 ];
 
-async function tavilySearch(query) {
-  const res = await fetch("https://api.tavily.com/search", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      api_key: process.env.TAVILY_API_KEY,
-      query,
-      max_results: 4,
-    }),
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(JSON.stringify(data));
+const MAX_SEARCHES = 2;
+const STATUS_BY_CODE = { busy: 503, timeout: 504, config: 500, upstream: 502, empty: 502 };
 
-  const results = (data.results || [])
-    .map((r) => `${r.title}: ${r.content}`)
-    .join("\n\n");
-  return results || "No results found.";
+function buildMessages({ mode, history, message, name, fact }) {
+  if (mode === "roast") {
+    const content = `Name: ${name}. Fact about them: ${fact || "they didn't share one, roast them for that too."}`;
+    return [{ role: "system", content: ROAST_SYSTEM_PROMPT }, { role: "user", content }];
+  }
+  if (mode === "predict") {
+    return [
+      { role: "system", content: PREDICT_SYSTEM_PROMPT },
+      { role: "user", content: `My goal/dream: ${message}` },
+    ];
+  }
+  if (mode === "origin") {
+    return [{ role: "system", content: ORIGIN_SYSTEM_PROMPT }, { role: "user", content: message }];
+  }
+  return [{ role: "system", content: SYSTEM_PROMPT }, ...history, { role: "user", content: message }];
 }
 
-async function callGroq(messages, includeTools) {
-  const body = {
-    model: "openai/gpt-oss-120b",
-    max_tokens: 600,
-    reasoning_effort: "high",
-    messages,
-  };
-  if (includeTools) {
-    body.tools = tools;
-    body.tool_choice = "auto";
+async function runToolCall(call, index) {
+  if (call.function?.name !== "web_search" || index >= MAX_SEARCHES) return "Search unavailable right now.";
+  try {
+    const { query } = JSON.parse(call.function.arguments);
+    if (typeof query !== "string" || !query.trim()) return "Search unavailable right now.";
+    return await tavilySearch(query.slice(0, 400));
+  } catch {
+    return "Search unavailable right now.";
   }
+}
 
-  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-    },
-    body: JSON.stringify(body),
-  });
+const replyText = (data) => data.choices?.[0]?.message?.content?.trim() || "";
 
-  const data = await response.json();
-  if (!response.ok) {
-    console.error("Groq API error:", data);
-    throw new Error(JSON.stringify(data));
+// Groq rejects its own output with this code when the model writes a malformed tool call.
+const isToolFailure = (err) => err instanceof UpstreamError && err.reason === "tool_use_failed";
+
+async function generateReply(input) {
+  const messages = buildMessages(input);
+  let searchResults = "";
+  let text = "";
+
+  try {
+    const first = await callGroq(messages, { tools: input.mode === "chat" ? tools : undefined });
+    const reply = first.choices?.[0]?.message;
+
+    if (reply?.tool_calls?.length) {
+      const results = await Promise.all(reply.tool_calls.map(runToolCall));
+      searchResults = results.join("\n\n");
+
+      // Second call: no tools included at all, so the model
+      // structurally cannot attempt another tool call here.
+      const second = await callGroq([
+        ...messages,
+        { role: "assistant", content: reply.content || "", tool_calls: reply.tool_calls },
+        ...reply.tool_calls.map((call, i) => ({ role: "tool", tool_call_id: call.id, content: results[i] })),
+      ]);
+      text = replyText(second);
+    } else {
+      text = replyText(first);
+    }
+  } catch (err) {
+    if (!isToolFailure(err)) throw err;
   }
-  return data;
+  if (text) return text;
+
+  // Empty reply or failed tool call: one more try as a plain prompt with more room.
+  const plain = searchResults
+    ? [
+        ...messages.slice(0, -1),
+        {
+          role: "user",
+          content: `${messages.at(-1).content}\n\n[Live search results, for reference only]\n${searchResults}`,
+        },
+      ]
+    : messages;
+  text = replyText(await callGroq(plain, { maxTokens: 1200 }));
+  if (!text) throw new UpstreamError("empty", "empty_reply");
+  return text;
 }
 
 export default async function handler(req, res) {
@@ -128,79 +161,12 @@ export default async function handler(req, res) {
     const error = err instanceof BadRequest ? err.message : "Invalid JSON";
     return res.status(400).json({ error, code: "bad_request" });
   }
-  const { mode, history, message, name, fact } = input;
-
   try {
-    let system = SYSTEM_PROMPT;
-    let userTurns = [];
-    let useTools = false;
-
-    if (mode === "roast") {
-      system = ROAST_SYSTEM_PROMPT;
-      userTurns = [
-        {
-          role: "user",
-          content: `Name: ${name}. Fact about them: ${fact || "they didn't share one, roast them for that too."}`,
-        },
-      ];
-    } else if (mode === "predict") {
-      system = PREDICT_SYSTEM_PROMPT;
-      userTurns = [
-        {
-          role: "user",
-          content: `My goal/dream: ${message}`,
-        },
-      ];
-    } else if (mode === "origin") {
-      system = ORIGIN_SYSTEM_PROMPT;
-      userTurns = [
-        {
-          role: "user",
-          content: message,
-        },
-      ];
-    } else {
-      useTools = true;
-      userTurns = [...history, { role: "user", content: message }];
-    }
-
-    let groqMessages = [{ role: "system", content: system }, ...userTurns];
-
-    let data = await callGroq(groqMessages, useTools);
-    let choice = data.choices?.[0];
-
-    // Handle tool calls (only relevant for chat mode)
-    if (choice?.message?.tool_calls?.length) {
-      const toolCalls = choice.message.tool_calls;
-      groqMessages.push(choice.message);
-
-      for (const call of toolCalls) {
-        if (call.function.name === "web_search") {
-          const args = JSON.parse(call.function.arguments);
-          let toolResult;
-          try {
-            toolResult = await tavilySearch(args.query);
-          } catch (e) {
-            toolResult = "Search unavailable right now.";
-          }
-          groqMessages.push({
-            role: "tool",
-            tool_call_id: call.id,
-            content: toolResult,
-          });
-        }
-      }
-
-      // Second call: no tools included at all, so the model
-      // structurally cannot attempt another tool call here.
-      data = await callGroq(groqMessages, false);
-      choice = data.choices?.[0];
-    }
-
-    const text = choice?.message?.content?.trim() || "...";
+    const text = await generateReply(input);
     return res.status(200).json({ text });
   } catch (err) {
-    console.error("Server error:", err);
-    return res.status(500).json({ error: "Something went wrong" });
+    const code = err instanceof UpstreamError ? err.code : "internal";
+    console.error("chat failed:", code, err instanceof UpstreamError ? err.reason : err.name);
+    return res.status(STATUS_BY_CODE[code] || 500).json({ error: "Ultron could not answer", code });
   }
 }

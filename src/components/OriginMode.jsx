@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Flame, Download, RotateCcw, ChevronRight } from "lucide-react";
+import { useUltronReply } from "../utils/useUltronReply";
+import ErrorNote from "./ErrorNote";
 import { downloadCard } from "../utils/generateCard";
-import { speakText, stopSpeaking } from "../utils/speak";
-import { playBlip, playGlitchBurst } from "../utils/sounds";
+import { speakText } from "../utils/speak";
+import { playBlip } from "../utils/sounds";
 
 const QUESTIONS = [
   { key: "name", label: "your name", placeholder: "e.g. Aman" },
@@ -15,15 +17,10 @@ export default function OriginMode({ onBack }) {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({});
   const [current, setCurrent] = useState("");
-  const [story, setStory] = useState(null);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    return () => stopSpeaking();
-  }, []);
+  const { reply: story, error, loading, ask, reset: resetReply } = useUltronReply();
 
   function handleNext() {
-    if (!current.trim()) return;
+    if (!current.trim() || loading) return;
     playBlip();
     const key = QUESTIONS[step].key;
     const updated = { ...answers, [key]: current.trim() };
@@ -37,32 +34,9 @@ export default function OriginMode({ onBack }) {
     }
   }
 
-  async function generateStory(finalAnswers) {
-    setLoading(true);
-    setStory(null);
-
+  function generateStory(finalAnswers) {
     const message = `Name: ${finalAnswers.name}. Biggest pet peeve: ${finalAnswers.peeve}. Strongest skill/power: ${finalAnswers.power}. What they'd fix/destroy with unlimited power: ${finalAnswers.fix}.`;
-
-    try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "origin", message }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "API error");
-
-      const reply = data.text || "...";
-      playGlitchBurst();
-      setStory(reply);
-      speakText(reply);
-    } catch (err) {
-      console.error(err);
-      setStory("The origin sequence glitched. Even legends have bugs. Try again.");
-    } finally {
-      setLoading(false);
-    }
+    ask({ mode: "origin", message });
   }
 
   function reset() {
@@ -70,7 +44,7 @@ export default function OriginMode({ onBack }) {
     setStep(0);
     setAnswers({});
     setCurrent("");
-    setStory(null);
+    resetReply();
   }
 
   return (
@@ -90,7 +64,7 @@ export default function OriginMode({ onBack }) {
         Answer honestly. Ultron will write the story of how you became... this.
       </p>
 
-      {!story && (
+      {!story && !error && (
         <div className="w-full max-w-sm flex flex-col gap-3">
           <p className="text-zinc-500 font-mono text-xs">
             {step + 1} / {QUESTIONS.length}
@@ -116,6 +90,12 @@ export default function OriginMode({ onBack }) {
               ? <>NEXT <ChevronRight size={16} /></>
               : "REVEAL MY ORIGIN"}
           </button>
+        </div>
+      )}
+
+      {error && (
+        <div className="w-full max-w-sm mt-4">
+          <ErrorNote message={error} onRetry={() => generateStory(answers)} />
         </div>
       )}
 

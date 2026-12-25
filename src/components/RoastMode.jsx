@@ -1,49 +1,20 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Skull, Download, RotateCcw } from "lucide-react";
+import { useUltronReply } from "../utils/useUltronReply";
+import ErrorNote from "./ErrorNote";
 import { downloadCard } from "../utils/generateCard";
-import { speakText, stopSpeaking } from "../utils/speak";
-import { playBlip, playGlitchBurst } from "../utils/sounds";
+import { speakText } from "../utils/speak";
+import { playBlip } from "../utils/sounds";
 
 export default function RoastMode({ onBack }) {
   const [roastName, setRoastName] = useState("");
   const [roastFact, setRoastFact] = useState("");
-  const [roastResult, setRoastResult] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const { reply: roastResult, error, loading, ask } = useUltronReply();
 
-  useEffect(() => {
-    return () => stopSpeaking();
-  }, []);
-
-  async function getRoast() {
+  function getRoast() {
     if (!roastName.trim() || loading) return;
     playBlip();
-    setLoading(true);
-    setRoastResult(null);
-
-    try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "roast",
-          name: roastName.trim(),
-          fact: roastFact.trim(),
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "API error");
-
-      const reply = data.text || "...";
-      playGlitchBurst();
-      setRoastResult(reply);
-      speakText(reply);
-    } catch (err) {
-      console.error(err);
-      setRoastResult("Even I need a moment to process this level of chaos. Try again.");
-    } finally {
-      setLoading(false);
-    }
+    ask({ mode: "roast", name: roastName.trim(), fact: roastFact.trim() });
   }
 
   return (
@@ -86,6 +57,12 @@ export default function RoastMode({ onBack }) {
           {loading ? "PROCESSING..." : "SUBMIT FOR JUDGMENT"}
         </button>
       </div>
+
+      {error && (
+        <div className="w-full max-w-sm mt-8">
+          <ErrorNote message={error} onRetry={getRoast} />
+        </div>
+      )}
 
       {roastResult && (
         <div className="w-full max-w-sm mt-8 border border-cyan-900 bg-zinc-950 p-5">

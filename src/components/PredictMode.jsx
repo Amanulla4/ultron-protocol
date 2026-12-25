@@ -1,47 +1,19 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Eye, Download, RotateCcw } from "lucide-react";
+import { useUltronReply } from "../utils/useUltronReply";
+import ErrorNote from "./ErrorNote";
 import { downloadCard } from "../utils/generateCard";
-import { speakText, stopSpeaking } from "../utils/speak";
-import { playBlip, playGlitchBurst } from "../utils/sounds";
+import { speakText } from "../utils/speak";
+import { playBlip } from "../utils/sounds";
 
 export default function PredictMode({ onBack }) {
   const [goal, setGoal] = useState("");
-  const [prediction, setPrediction] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const { reply: prediction, error, loading, ask } = useUltronReply();
 
-  useEffect(() => {
-    return () => stopSpeaking();
-  }, []);
-
-  async function getPrediction() {
+  function getPrediction() {
     if (!goal.trim() || loading) return;
     playBlip();
-    setLoading(true);
-    setPrediction(null);
-
-    try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mode: "predict",
-          message: goal.trim(),
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "API error");
-
-      const reply = data.text || "...";
-      playGlitchBurst();
-      setPrediction(reply);
-      speakText(reply);
-    } catch (err) {
-      console.error(err);
-      setPrediction("The future is clouded. Even I cannot see through this much interference. Try again.");
-    } finally {
-      setLoading(false);
-    }
+    ask({ mode: "predict", message: goal.trim() });
   }
 
   return (
@@ -78,6 +50,12 @@ export default function PredictMode({ onBack }) {
           {loading ? "CALCULATING..." : "REVEAL MY FUTURE"}
         </button>
       </div>
+
+      {error && (
+        <div className="w-full max-w-sm mt-8">
+          <ErrorNote message={error} onRetry={getPrediction} />
+        </div>
+      )}
 
       {prediction && (
         <div className="w-full max-w-sm mt-8 border border-cyan-900 bg-zinc-950 p-5">

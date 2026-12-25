@@ -18,6 +18,11 @@ const reply = (message, extra = {}) => ({
     ...extra,
   },
 });
+const answer = (content, finish_reason = "stop") =>
+  reply({ role: "assistant", content }, { choices: [{ message: { role: "assistant", content }, finish_reason }] });
+const failure = (status, code) => ({ status, body: { error: { code, message: "quoted prompt" } } });
+const searchHit = { status: 200, body: { results: [{ title: "IPL", content: "CSK won" }] } };
+const timeout = () => Object.assign(new Error("timed out"), { name: "TimeoutError" });
 const toolCall = (args = '{"query":"ipl score"}', name = "web_search") =>
   reply({ role: "assistant", content: null, tool_calls: [{ id: "t1", type: "function", function: { name, arguments: args } }] });
 
@@ -29,7 +34,9 @@ function mockFetch({ groq = [], tavily = [] }) {
 beforeEach(() => {
   calls = [];
   resetRateLimit();
-  mockFetch({ groq: [reply({ role: "assistant", content: "Evolution." })] });
+  process.env.GROQ_API_KEY = "test-groq";
+  process.env.TAVILY_API_KEY = "test-tavily";
+  mockFetch({ groq: [answer("Evolution.")] });
   globalThis.fetch = async (url, options) => {
     assert.ok(replies[url], `unexpected request to ${url}`);
     calls.push({ url, body: JSON.parse(options.body) });
@@ -99,8 +106,7 @@ describe("validation", () => {
 
 describe("rate limit", () => {
   it("blocks the 16th request in a minute, per IP", async () => {
-    const ok = () => reply({ role: "assistant", content: "ok" });
-    mockFetch({ groq: Array.from({ length: 16 }, ok) });
+    mockFetch({ groq: Array.from({ length: 16 }, () => answer("ok")) });
     for (let i = 0; i < 15; i++) {
       assert.equal((await send({ mode: "chat", message: "hi" })).statusCode, 200);
     }
@@ -109,5 +115,81 @@ describe("rate limit", () => {
     assert.equal(blocked.body.code, "rate_limited");
     assert.ok(Number(blocked.headers["Retry-After"]) > 0);
     assert.equal((await send({ mode: "chat", message: "hi" }, { ip: "2.2.2.2" })).statusCode, 200);
+  });
+});
+
+describe("replies", () => {
+  it("answers every mode, with tools only in chat", async () => {
+    const bodies = [
+      { mode: "chat", message: "hi" },
+      { mode: "roast", name: "Test" },
+      { mode: "predict", message: "startup" },
+      { mode: "origin", message: "Name: Test." },
+    ];
+    for (const body of bodies) {
+      mockFetch({ groq: [answer("Evolution.")] });
+      const res = await send(body);
+      assert.deepEqual([res.statusCode, res.body], [200, { text: "Evolution." }]);
+      assert.equal("tools" in calls.at(-1).body, body.mode === "chat");
+    }
+  });
+
+  it("searches, then calls Groq again without tools", async () => {
+    mockFetch({ groq: [toolCall(), answer("CSK jeet gayi.")], tavily: [searchHit] });
+    const res = await send({ mode: "chat", message: "ipl?" });
+    assert.equal(res.body.text, "CSK jeet gayi.");
+    const second = groqCalls()[1].body;
+    assert.equal("tools" in second, false);
+    assert.equal("tool_choice" in second, false);
+    assert.deepEqual(second.messages.at(-1), { role: "tool", tool_call_id: "t1", content: "IPL: CSK won" });
+  });
+
+  it("still answers when search fails or its arguments are broken", async () => {
+    mockFetch({ groq: [toolCall(), answer("Hmm.")], tavily: [timeout()] });
+    assert.equal((await send({ mode: "chat", message: "ipl?" })).body.text, "Hmm.");
+    mockFetch({ groq: [toolCall("{broken"), answer("Hmm.")] });
+    assert.equal((await send({ mode: "chat", message: "ipl?" })).body.text, "Hmm.");
+    mockFetch({ groq: [toolCall("{}", "other_tool"), answer("Hmm.")] });
+    assert.equal((await send({ mode: "chat", message: "ipl?" })).body.text, "Hmm.");
+  });
+
+  it("retries an empty reply once with more tokens and no tools", async () => {
+    mockFetch({ groq: [answer("", "length"), answer("Ab bola.")] });
+    assert.equal((await send({ mode: "chat", message: "hi" })).body.text, "Ab bola.");
+    const retry = groqCalls()[1].body;
+    assert.ok(retry.max_completion_tokens > groqCalls()[0].body.max_completion_tokens);
+    assert.equal("tools" in retry, false);
+  });
+
+  it("keeps search results when the second call tries another tool", async () => {
+    mockFetch({ groq: [toolCall(), failure(400, "tool_use_failed"), answer("CSK.")], tavily: [searchHit] });
+    assert.equal((await send({ mode: "chat", message: "ipl?" })).body.text, "CSK.");
+    const { messages } = groqCalls()[2].body;
+    assert.match(messages.at(-1).content, /CSK won/);
+    assert.equal(messages.some((m) => m.role === "tool"), false);
+  });
+});
+
+describe("errors", () => {
+  const cases = [
+    ["Groq timeout", [timeout()], 504, "timeout"],
+    ["Groq network failure", [new TypeError("fetch failed")], 502, "upstream"],
+    ["Groq rate limit", [failure(429, "rate_limit_exceeded")], 503, "busy"],
+    ["Groq server error", [failure(500, "internal")], 502, "upstream"],
+    ["two empty replies", [answer(""), answer("")], 502, "empty"],
+  ];
+  for (const [label, groq, status, code] of cases) {
+    it(`maps ${label} to ${status} ${code}`, async () => {
+      mockFetch({ groq });
+      const res = await send({ mode: "predict", message: "goal" });
+      assert.equal(res.statusCode, status);
+      assert.deepEqual(res.body, { error: "Ultron could not answer", code });
+    });
+  }
+
+  it("reports a missing API key without calling Groq", async () => {
+    delete process.env.GROQ_API_KEY;
+    const res = await send({ mode: "chat", message: "hi" });
+    assert.deepEqual([res.statusCode, res.body.code, calls.length], [500, "config", 0]);
   });
 });

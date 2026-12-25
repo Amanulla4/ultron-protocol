@@ -4,17 +4,31 @@ import ChatBubble from "./ChatBubble";
 import { speakText, stopSpeaking } from "../utils/speak";
 import { playBlip, playGlitchBurst, playTick } from "../utils/sounds";
 import { createRecognizer } from "../utils/listen";
+import { askUltron } from "../utils/askUltron";
+import ErrorNote from "./ErrorNote";
+
+// Same limits as api/_lib/validate.js
+const HISTORY_ITEMS = 20;
+const HISTORY_CHARS = 2000;
 
 export default function ChatScreen({ onBack }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
   const [voiceOn, setVoiceOn] = useState(true);
   const [listening, setListening] = useState(false);
   const [micSupported, setMicSupported] = useState(true);
   const scrollRef = useRef(null);
   const voiceOnRef = useRef(true);
   const recognizerRef = useRef(null);
+  const typingTimerRef = useRef(null);
+  // The mic callback outlives the render that created it, so it reads messages from here.
+  const messagesRef = useRef(messages);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useEffect(() => {
     voiceOnRef.current = voiceOn;
@@ -23,10 +37,11 @@ export default function ChatScreen({ onBack }) {
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [messages]);
+  }, [messages, loading, error]);
 
   useEffect(() => {
     return () => {
+      clearTimeout(typingTimerRef.current);
       stopSpeaking();
       if (recognizerRef.current) recognizerRef.current.stop();
     };
@@ -43,7 +58,7 @@ export default function ChatScreen({ onBack }) {
         prev.map((m) => (m.id === id ? { ...m, shown: fullText.slice(0, i) } : m))
       );
       if (i < fullText.length) {
-        setTimeout(step, 18);
+        typingTimerRef.current = setTimeout(step, 18);
       } else {
         setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, typing: false } : m)));
       }
@@ -51,49 +66,41 @@ export default function ChatScreen({ onBack }) {
     step();
   }, []);
 
-  async function sendMessageWithText(text) {
-    if (!text || loading) return;
-    playBlip();
-
-    const userMsg = { id: crypto.randomUUID(), role: "user", shown: text };
-    setMessages((prev) => [...prev, userMsg]);
+  // Answers the last user message in the list.
+  async function requestReply(list) {
     setLoading(true);
+    setError(null);
 
     try {
-      const history = messages.slice(-20).map((m) => ({
+      const history = list.slice(0, -1).slice(-HISTORY_ITEMS).map((m) => ({
         role: m.role === "user" ? "user" : "assistant",
-        content: m.role === "user" ? m.shown : m.full || m.shown,
+        content: (m.full || m.shown).slice(0, HISTORY_CHARS),
       }));
+      const reply = await askUltron({ mode: "chat", history, message: list.at(-1).shown });
 
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "chat", history, message: text }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "API error");
-
-      const reply = data.text || "...";
       playGlitchBurst();
       const id = crypto.randomUUID();
       setMessages((prev) => [...prev, { id, role: "ultron", shown: "", full: reply, typing: true }]);
       typeOut(id, reply);
       if (voiceOnRef.current) speakText(reply);
     } catch (err) {
-      console.error(err);
-      const id = crypto.randomUUID();
-      const errText = "Connection unstable. Even I answer to entropy sometimes.";
-      setMessages((prev) => [...prev, { id, role: "ultron", shown: "", full: errText, typing: true }]);
-      typeOut(id, errText);
+      setError(err.message);
     } finally {
       setLoading(false);
     }
   }
 
+  function sendMessageWithText(text) {
+    if (!text || loading) return;
+    playBlip();
+    const next = [...messagesRef.current, { id: crypto.randomUUID(), role: "user", shown: text }];
+    setMessages(next);
+    requestReply(next);
+  }
+
   function sendMessage() {
     const text = input.trim();
-    if (!text) return;
+    if (!text || loading) return;
     setInput("");
     sendMessageWithText(text);
   }
@@ -160,6 +167,9 @@ export default function ChatScreen({ onBack }) {
         ))}
         {loading && messages[messages.length - 1]?.role === "user" && (
           <div className="text-zinc-600 font-mono text-sm">ultron is deciding how to respond...</div>
+        )}
+        {error && !loading && (
+          <ErrorNote message={error} onRetry={messages.at(-1)?.role === "user" ? () => requestReply(messages) : null} />
         )}
         {listening && (
           <div className="text-cyan-400 font-mono text-sm text-center animate-pulse">listening...</div>
