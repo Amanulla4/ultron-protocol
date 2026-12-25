@@ -1,3 +1,5 @@
+import { getCtx } from "./sounds.js";
+
 let voicePromise = null;
 // Bumped on every speak and stop, so a voice list that loads late cannot start old speech.
 let current = 0;
@@ -49,11 +51,52 @@ export function splitForSpeech(text, max = 160) {
   return parts;
 }
 
+let playing = null;
+const audioCache = new Map();
+
+// Plays through the AudioContext the click sounds already unlocked, because phones block
+// a new <audio> element that starts after a network request.
+async function playServerVoice(speech, voice, id) {
+  let audio = audioCache.get(voice);
+  if (!audio) {
+    const res = await fetch("/api/speak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ speech, voice }),
+      signal: AbortSignal.timeout(25_000),
+    });
+    if (!res.ok) throw new Error(`voice ${res.status}`);
+    audio = await getCtx().decodeAudioData(await res.arrayBuffer());
+    if (audioCache.size >= 5) audioCache.delete(audioCache.keys().next().value);
+    audioCache.set(voice, audio);
+  }
+  if (id !== current) return;
+  const ctx = getCtx();
+  playing = ctx.createBufferSource();
+  playing.buffer = audio;
+  playing.connect(ctx.destination);
+  playing.start();
+}
+
+// Takes the answer from askUltron. Uses the server voice when there is one, and the
+// browser's own voice when there is not or it fails.
+export async function speakText({ text, speech, voice }) {
+  stopSpeaking();
+  const id = current;
+  if (speech && voice) {
+    try {
+      await playServerVoice(speech, voice, id);
+      return;
+    } catch {
+      if (id !== current) return;
+    }
+  }
+  await speakInBrowser(text, speech, id);
+}
+
 // `speech` is the reply in Devanagari, which only a Hindi voice can read.
-export async function speakText(text, speech) {
+async function speakInBrowser(text, speech, id) {
   if (!("speechSynthesis" in window) || !text) return;
-  const id = ++current;
-  window.speechSynthesis.cancel();
 
   const voices = await (voicePromise ??= loadVoices());
   if (id !== current) return;
@@ -74,5 +117,7 @@ export async function speakText(text, speech) {
 
 export function stopSpeaking() {
   current++;
+  playing?.stop();
+  playing = null;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 }

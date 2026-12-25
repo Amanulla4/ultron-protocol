@@ -100,14 +100,15 @@ export default function ChatScreen({ onBack }) {
         role: m.role === "user" ? "user" : "assistant",
         content: (m.full || m.shown).slice(0, HISTORY_CHARS),
       }));
-      const { text: reply, speech } = await askUltron({ mode: "chat", history, message: list.at(-1).shown });
+      const answer = await askUltron({ mode: "chat", history, message: list.at(-1).shown });
       if (request !== requestRef.current) return;
+      const reply = answer.text;
 
       playGlitchBurst();
       const id = crypto.randomUUID();
       setMessages((prev) => [...prev, { id, role: "ultron", shown: "", full: reply, typing: true }]);
       typeOut(id, reply);
-      if (voiceOnRef.current) speakText(reply, speech);
+      if (voiceOnRef.current) speakText(answer);
     } catch (err) {
       if (request === requestRef.current) setError(err.message);
     } finally {

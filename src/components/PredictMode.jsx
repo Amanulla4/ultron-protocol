@@ -8,7 +8,7 @@ import { playBlip } from "../utils/sounds";
 
 export default function PredictMode({ onBack }) {
   const [goal, setGoal] = useState("");
-  const { reply: prediction, speech, error, loading, ask } = useUltronReply();
+  const { reply: prediction, answer, error, loading, ask } = useUltronReply();
 
   function getPrediction() {
     if (!goal.trim() || loading) return;
@@ -61,7 +61,7 @@ export default function PredictMode({ onBack }) {
       {prediction && (
         <div ref={reveal} className="w-full max-w-sm mt-8 border border-cyan-900 bg-zinc-950 p-5">
           <p className="text-zinc-100 font-mono text-lg leading-relaxed break-words">"{prediction}"</p>
-          <CardActions text={prediction} speech={speech} kind="predict" />
+          <CardActions text={prediction} answer={answer} kind="predict" />
         </div>
       )}
     </div>

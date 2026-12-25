@@ -17,7 +17,7 @@ export default function OriginMode({ onBack }) {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({});
   const [current, setCurrent] = useState("");
-  const { reply: story, speech, error, loading, ask, reset: resetReply } = useUltronReply();
+  const { reply: story, answer, error, loading, ask, reset: resetReply } = useUltronReply();
 
   function handleNext() {
     if (!current.trim() || loading) return;
@@ -103,7 +103,7 @@ export default function OriginMode({ onBack }) {
       {story && (
         <div ref={reveal} className="w-full max-w-sm mt-4 border border-cyan-900 bg-zinc-950 p-5">
           <p className="text-zinc-100 font-mono text-lg leading-relaxed break-words">"{story}"</p>
-          <CardActions text={story} speech={speech} kind="origin" />
+          <CardActions text={story} answer={answer} kind="origin" />
           <button
             onClick={reset}
             className="mt-4 text-zinc-500 hover:text-cyan-400 font-mono text-xs underline underline-offset-4"

@@ -18,8 +18,10 @@ visitor's browser, and the delete button in the chat header clears it.
 
 - React 19, Vite and Tailwind CSS 4
 - One Vercel serverless function, `api/chat.js`
-- [Groq](https://console.groq.com/docs/models) running `openai/gpt-oss-120b`
+- [Groq](https://console.groq.com/docs/models) running `openai/gpt-oss-120b`, with `qwen/qwen3.8-27b` when it is busy
 - [Tavily](https://tavily.com) for web search in chat mode
+- [Fish Audio](https://docs.fish.audio) `s3-pro-free` for the voice, optional. It is free under fair-use
+  limits and meant for testing, so the app falls back to the browser's voice when it fails
 
 ## Run it locally
 
@@ -41,7 +43,7 @@ npx vercel dev               # frontend and /api/chat together
 
 ## Deploy
 
-Import the repository in Vercel and set `GROQ_API_KEY` and `TAVILY_API_KEY` under
+Import the repository in Vercel and set `GROQ_API_KEY`, `TAVILY_API_KEY` and optionally `FISH_API_KEY` and `FISH_VOICE_ID` under
 **Settings → Environment Variables**. With the repository connected under
 **Settings → Git**, each push to `main` deploys. `vercel.json` makes the mode URLs
 work on refresh, so a new page needs an entry there and in `src/utils/useRoute.js`.
@@ -70,8 +72,9 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 Only the last 20 history items are used. Each `role` must be `user` or `assistant`, and
 each `content` can have up to 2000 characters.
 
-Success returns `{ "text": "...", "speech": "..." }`. `speech` is the same reply written for a
-Hindi text-to-speech voice, or `null`. Errors return `{ "error": "...", "code": "..." }`:
+Success returns `{ "text", "speech", "voice" }`. `speech` is the same reply written for a
+Hindi voice, and `voice` is a token that lets `POST /api/speak` with `{ speech, voice }`
+return it as MP3. Both can be `null`. Errors return `{ "error": "...", "code": "..." }`:
 
 | Status | `code` | Meaning |
 | --- | --- | --- |

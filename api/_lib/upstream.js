@@ -1,5 +1,12 @@
 const GROQ_TIMEOUT_MS = 12_000;
 const TAVILY_TIMEOUT_MS = 8_000;
+const FISH_TIMEOUT_MS = 20_000;
+
+// Groq limits each model separately, so when the first is busy the second can still answer.
+const MODELS = [
+  { model: "openai/gpt-oss-120b", reasoning_effort: "low", include_reasoning: false },
+  { model: "qwen/qwen3.8-27b", reasoning_effort: "none" },
+];
 
 // `code` is what the browser receives; `reason` is a short upstream error code, safe to log.
 export class UpstreamError extends Error {
@@ -10,7 +17,7 @@ export class UpstreamError extends Error {
   }
 }
 
-async function postJson(url, { headers, body, timeoutMs }) {
+async function post(url, { headers, body, timeoutMs, read = (res) => res.json() }) {
   try {
     const res = await fetch(url, {
       method: "POST",
@@ -19,7 +26,7 @@ async function postJson(url, { headers, body, timeoutMs }) {
       signal: AbortSignal.timeout(timeoutMs),
     });
     // An error page from a proxy may not be JSON.
-    const data = await res.json().catch((err) => {
+    const data = await read(res).catch((err) => {
       if (err.name === "TimeoutError" || err.name === "AbortError") throw err;
       return null;
     });
@@ -30,17 +37,24 @@ async function postJson(url, { headers, body, timeoutMs }) {
   }
 }
 
-// openai/gpt-oss-120b spends part of max_completion_tokens on hidden reasoning, so high
+// Reasoning models spend part of max_completion_tokens on hidden reasoning, so high
 // effort can use up the budget before any visible text is written. 900 leaves room for the
 // reply and its spoken version.
-export async function callGroq(messages, { tools, maxTokens = 900 } = {}) {
+export async function callGroq(messages, options) {
+  try {
+    return await requestGroq(MODELS[0], messages, options);
+  } catch (err) {
+    if (err.code !== "busy") throw err;
+    return requestGroq(MODELS[1], messages, options);
+  }
+}
+
+async function requestGroq(model, messages, { tools, maxTokens = 900 } = {}) {
   if (!process.env.GROQ_API_KEY) throw new UpstreamError("config", "missing_groq_key");
 
   const body = {
-    model: "openai/gpt-oss-120b",
+    ...model,
     max_completion_tokens: maxTokens,
-    reasoning_effort: "low",
-    include_reasoning: false,
     temperature: 0.8,
     messages,
   };
@@ -49,7 +63,7 @@ export async function callGroq(messages, { tools, maxTokens = 900 } = {}) {
     body.tool_choice = "auto";
   }
 
-  const { ok, status, data } = await postJson("https://api.groq.com/openai/v1/chat/completions", {
+  const { ok, status, data } = await post("https://api.groq.com/openai/v1/chat/completions", {
     headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
     body,
     timeoutMs: GROQ_TIMEOUT_MS,
@@ -65,11 +79,27 @@ export async function callGroq(messages, { tools, maxTokens = 900 } = {}) {
 export async function tavilySearch(query) {
   if (!process.env.TAVILY_API_KEY) throw new UpstreamError("config", "missing_tavily_key");
 
-  const { ok, status, data } = await postJson("https://api.tavily.com/search", {
+  const { ok, status, data } = await post("https://api.tavily.com/search", {
     body: { api_key: process.env.TAVILY_API_KEY, query, max_results: 4 },
     timeoutMs: TAVILY_TIMEOUT_MS,
   });
   if (!ok) throw new UpstreamError("upstream", `http_${status}`);
 
   return (data.results || []).map((r) => `${r.title}: ${r.content}`).join("\n\n") || "No results found.";
+}
+
+// Returns the spoken text as an MP3 buffer.
+export async function fishSpeech(text) {
+  const body = { text, format: "mp3", mp3_bitrate: 64, latency: "balanced" };
+  if (process.env.FISH_VOICE_ID) body.reference_id = process.env.FISH_VOICE_ID;
+
+  const { ok, status, data } = await post("https://api.fish.audio/v1/tts", {
+    headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: "s3-pro-free" },
+    body,
+    timeoutMs: FISH_TIMEOUT_MS,
+    read: async (res) => Buffer.from(await res.arrayBuffer()),
+  });
+  if (!ok) throw new UpstreamError(status === 429 ? "busy" : "upstream", `http_${status}`);
+  if (!data.length) throw new UpstreamError("empty", "no_audio");
+  return data;
 }

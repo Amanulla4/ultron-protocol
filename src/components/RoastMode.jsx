@@ -9,7 +9,7 @@ import { playBlip } from "../utils/sounds";
 export default function RoastMode({ onBack }) {
   const [roastName, setRoastName] = useState("");
   const [roastFact, setRoastFact] = useState("");
-  const { reply: roastResult, speech, error, loading, ask } = useUltronReply();
+  const { reply: roastResult, answer, error, loading, ask } = useUltronReply();
 
   function getRoast() {
     if (!roastName.trim() || loading) return;
@@ -70,7 +70,7 @@ export default function RoastMode({ onBack }) {
       {roastResult && (
         <div ref={reveal} className="w-full max-w-sm mt-8 border border-cyan-900 bg-zinc-950 p-5">
           <p className="text-zinc-100 font-mono text-lg leading-relaxed break-words">"{roastResult}"</p>
-          <CardActions text={roastResult} speech={speech} kind="roast" />
+          <CardActions text={roastResult} answer={answer} kind="roast" />
         </div>
       )}
     </div>

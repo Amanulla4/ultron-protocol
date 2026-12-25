@@ -6,7 +6,7 @@ import { speakText } from "../utils/speak";
 const NOTES = { copied: "text aur link copy ho gaya" };
 const FAILED = "card nahi ban paya, dobara try karo";
 
-export default function CardActions({ text, speech, kind, compact = false }) {
+export default function CardActions({ text, answer, kind, compact = false }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
@@ -43,7 +43,7 @@ export default function CardActions({ text, speech, kind, compact = false }) {
           <Download size={icon} /> {compact ? "save card" : `download ${kind} card`}
         </button>
         {!compact && (
-          <button onClick={() => speakText(text, speech)} className={`${style} !text-zinc-500 hover:!text-cyan-400`}>
+          <button onClick={() => speakText(answer)} className={`${style} !text-zinc-500 hover:!text-cyan-400`}>
             <Volume2 size={icon} /> replay
           </button>
         )}

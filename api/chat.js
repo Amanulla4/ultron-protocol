@@ -2,6 +2,7 @@ import dotenv from "dotenv";
 import { BadRequest, validateBody } from "./_lib/validate.js";
 import { UpstreamError, callGroq, tavilySearch } from "./_lib/upstream.js";
 import { buildMessages, parseReply } from "./_lib/prompts.js";
+import { createVoiceToken } from "./_lib/voiceToken.js";
 import { checkRateLimit, clientIp } from "./_lib/rateLimit.js";
 
 dotenv.config({ path: ".env.local", quiet: true });
@@ -44,7 +45,10 @@ async function runToolCall(call, index, stats) {
 
 function readReply(data) {
   const choice = data.choices?.[0];
-  return parseReply(choice?.message?.content, choice?.finish_reason !== "length");
+  const result = parseReply(choice?.message?.content);
+  // Cut off before the Roman part: treat as empty so it is retried with more room.
+  if (choice?.finish_reason === "length" && !result.speech) return { text: "", speech: null };
+  return result;
 }
 
 // Groq rejects its own output with this code when the model writes a malformed tool call.
@@ -141,7 +145,8 @@ export default async function handler(req, res) {
   stats.mode = input.mode;
 
   try {
-    return finish(200, await generateReply(input, stats));
+    const { text, speech } = await generateReply(input, stats);
+    return finish(200, { text, speech, voice: createVoiceToken(speech) });
   } catch (err) {
     const known = err instanceof UpstreamError;
     const code = known ? err.code : "internal";

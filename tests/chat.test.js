@@ -134,7 +134,7 @@ describe("replies", () => {
     for (const body of bodies) {
       mockFetch({ groq: [answer("Evolution.")] });
       const res = await send(body);
-      assert.deepEqual([res.statusCode, res.body], [200, { text: "Evolution.", speech: null }]);
+      assert.deepEqual([res.statusCode, res.body], [200, { text: "Evolution.", speech: null, voice: null }]);
       assert.equal("tools" in calls.at(-1).body, body.mode === "chat");
     }
   });
@@ -176,26 +176,33 @@ describe("replies", () => {
 });
 
 describe("spoken version", () => {
-  const raw = "Arre, kya hua?\n[[VOICE]]\nअरे, क्या हुआ?";
+  const raw = "अरे, क्या हुआ?\n[[ROMAN]]\nArre, kya hua?";
 
   it("is split from the shown text", async () => {
     mockFetch({ groq: [answer(raw)] });
     const res = await send({ mode: "chat", message: "hi" });
-    assert.deepEqual(res.body, { text: "Arre, kya hua?", speech: "अरे, क्या हुआ?" });
+    assert.deepEqual(res.body, { text: "Arre, kya hua?", speech: "अरे, क्या हुआ?", voice: null });
   });
 
-  it("is dropped when the output was cut off", async () => {
-    mockFetch({ groq: [answer(raw, "length")] });
+  it("retries when the output was cut off before the shown text", async () => {
+    mockFetch({ groq: [answer("अरे, क्या", "length"), answer(raw)] });
     const res = await send({ mode: "chat", message: "hi" });
-    assert.deepEqual(res.body, { text: "Arre, kya hua?", speech: null });
+    assert.equal(res.body.text, "Arre, kya hua?");
   });
+});
+
+it("falls back to the second model when the first is busy", async () => {
+  mockFetch({ groq: [failure(429, "rate_limit_exceeded"), answer("Haan bolo.")] });
+  assert.equal((await send({ mode: "chat", message: "hi" })).body.text, "Haan bolo.");
+  const [first, second] = groqCalls().map((c) => c.body.model);
+  assert.notEqual(first, second);
 });
 
 describe("errors", () => {
   const cases = [
     ["Groq timeout", [timeout()], 504, "timeout"],
     ["Groq network failure", [new TypeError("fetch failed")], 502, "upstream"],
-    ["Groq rate limit", [failure(429, "rate_limit_exceeded")], 503, "busy"],
+    ["both models rate limited", [failure(429, "rate_limit_exceeded"), failure(429, "rate_limit_exceeded")], 503, "busy"],
     ["Groq server error", [failure(500, "internal")], 502, "upstream"],
     ["two empty replies", [answer(""), answer("")], 502, "empty"],
   ];
