@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { Send, RotateCcw, Volume2, VolumeX, Mic, MicOff } from "lucide-react";
+import { Send, RotateCcw, Volume2, VolumeX, Mic, MicOff, Trash2 } from "lucide-react";
 import ChatBubble from "./ChatBubble";
 import { speakText, stopSpeaking } from "../utils/speak";
 import { playBlip, playGlitchBurst, playTick } from "../utils/sounds";
 import { createRecognizer } from "../utils/listen";
+import { loadChat, saveChat } from "../utils/chatStore";
 import { askUltron } from "../utils/askUltron";
 import ErrorNote from "./ErrorNote";
 
@@ -12,16 +13,22 @@ const HISTORY_ITEMS = 20;
 const HISTORY_CHARS = 2000;
 
 export default function ChatScreen({ onBack }) {
-  const [messages, setMessages] = useState([]);
+  const [messages, setMessages] = useState(loadChat);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  // A saved chat can end on an unanswered message if the page was closed mid-reply.
+  const [error, setError] = useState(() =>
+    messages.at(-1)?.role === "user" ? "Pichla jawab adhoora reh gaya." : null
+  );
+  const [confirmClear, setConfirmClear] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
   const [listening, setListening] = useState(false);
   const [micSupported, setMicSupported] = useState(true);
   const scrollRef = useRef(null);
   const voiceOnRef = useRef(true);
   const recognizerRef = useRef(null);
+  // Bumped on clear and unmount, so a late reply is ignored.
+  const requestRef = useRef(0);
   const typingTimerRef = useRef(null);
   // The mic callback outlives the render that created it, so it reads messages from here.
   const messagesRef = useRef(messages);
@@ -29,6 +36,17 @@ export default function ChatScreen({ onBack }) {
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+
+  // Keyed on length so the typing effect does not write to storage on every tick.
+  useEffect(() => {
+    saveChat(messagesRef.current);
+  }, [messages.length]);
+
+  useEffect(() => {
+    if (!confirmClear) return;
+    const t = setTimeout(() => setConfirmClear(false), 3000);
+    return () => clearTimeout(t);
+  }, [confirmClear]);
 
   useEffect(() => {
     voiceOnRef.current = voiceOn;
@@ -41,11 +59,16 @@ export default function ChatScreen({ onBack }) {
 
   useEffect(() => {
     return () => {
-      clearTimeout(typingTimerRef.current);
+      cancelReply();
       stopSpeaking();
       if (recognizerRef.current) recognizerRef.current.stop();
     };
   }, []);
+
+  function cancelReply() {
+    requestRef.current++;
+    clearTimeout(typingTimerRef.current);
+  }
 
   const typeOut = useCallback((id, fullText) => {
     let i = 0;
@@ -68,6 +91,7 @@ export default function ChatScreen({ onBack }) {
 
   // Answers the last user message in the list.
   async function requestReply(list) {
+    const request = ++requestRef.current;
     setLoading(true);
     setError(null);
 
@@ -77,6 +101,7 @@ export default function ChatScreen({ onBack }) {
         content: (m.full || m.shown).slice(0, HISTORY_CHARS),
       }));
       const reply = await askUltron({ mode: "chat", history, message: list.at(-1).shown });
+      if (request !== requestRef.current) return;
 
       playGlitchBurst();
       const id = crypto.randomUUID();
@@ -84,9 +109,9 @@ export default function ChatScreen({ onBack }) {
       typeOut(id, reply);
       if (voiceOnRef.current) speakText(reply);
     } catch (err) {
-      setError(err.message);
+      if (request === requestRef.current) setError(err.message);
     } finally {
-      setLoading(false);
+      if (request === requestRef.current) setLoading(false);
     }
   }
 
@@ -96,6 +121,21 @@ export default function ChatScreen({ onBack }) {
     const next = [...messagesRef.current, { id: crypto.randomUUID(), role: "user", shown: text }];
     setMessages(next);
     requestReply(next);
+  }
+
+  function clearChat() {
+    playBlip();
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
+    cancelReply();
+    stopSpeaking();
+    recognizerRef.current?.abort();
+    setMessages([]);
+    setError(null);
+    setLoading(false);
+    setConfirmClear(false);
   }
 
   function sendMessage() {
@@ -143,19 +183,34 @@ export default function ChatScreen({ onBack }) {
           }}
           className="text-zinc-500 hover:text-cyan-400 font-mono text-xs flex items-center gap-1"
         >
-          <RotateCcw size={13} /> new connection
+          <RotateCcw size={13} /> back
         </button>
         <div className="flex items-center gap-2">
           <div className={`w-2 h-2 rounded-full bg-cyan-500 ${loading ? "animate-ping" : "animate-pulse"}`} />
           <span className="text-cyan-400 font-mono text-xs tracking-widest">ULTRON</span>
         </div>
-        <button
-          onClick={() => setVoiceOn((v) => !v)}
-          className="text-zinc-500 hover:text-cyan-400"
-          title={voiceOn ? "Mute Ultron" : "Unmute Ultron"}
-        >
-          {voiceOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
-        </button>
+        <div className="flex items-center">
+          {messages.length > 0 && (
+            <button
+              onClick={clearChat}
+              className={`p-2 font-mono text-xs flex items-center gap-1 ${
+                confirmClear ? "text-red-400" : "text-zinc-500 hover:text-cyan-400"
+              }`}
+              title="Clear chat history"
+              aria-label={confirmClear ? "Tap again to clear chat history" : "Clear chat history"}
+            >
+              <Trash2 size={16} /> {confirmClear && "sure?"}
+            </button>
+          )}
+          <button
+            onClick={() => setVoiceOn((v) => !v)}
+            className="p-2 text-zinc-500 hover:text-cyan-400"
+            title={voiceOn ? "Mute Ultron" : "Unmute Ultron"}
+            aria-label={voiceOn ? "Mute Ultron" : "Unmute Ultron"}
+          >
+            {voiceOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
+          </button>
+        </div>
       </div>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-6 flex flex-col gap-4">

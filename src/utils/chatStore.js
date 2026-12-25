@@ -1,0 +1,30 @@
+const KEY = "ultron-chat-v1";
+const MAX_MESSAGES = 100;
+
+// Storage can be full, blocked (private mode) or hand-edited, so every access is guarded.
+export function loadChat() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY));
+    if (!Array.isArray(saved)) return [];
+    return saved
+      .filter((m) => (m?.role === "user" || m?.role === "ultron") && typeof m.text === "string" && m.text)
+      .slice(-MAX_MESSAGES)
+      .map((m) => ({ id: crypto.randomUUID(), role: m.role, shown: m.text }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveChat(messages) {
+  try {
+    if (messages.length === 0) {
+      localStorage.removeItem(KEY);
+      return;
+    }
+    // `full` is the whole reply even while it is still being typed out on screen.
+    const saved = messages.slice(-MAX_MESSAGES).map((m) => ({ role: m.role, text: m.full || m.shown }));
+    localStorage.setItem(KEY, JSON.stringify(saved));
+  } catch {
+    // The chat still works, it just will not be there next time.
+  }
+}

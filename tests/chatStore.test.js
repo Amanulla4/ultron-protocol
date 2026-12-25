@@ -1,0 +1,47 @@
+import { beforeEach, it } from "node:test";
+import assert from "node:assert/strict";
+import { loadChat, saveChat } from "../src/utils/chatStore.js";
+
+const KEY = "ultron-chat-v1";
+let data;
+beforeEach(() => {
+  data = {};
+  globalThis.localStorage = {
+    getItem: (k) => data[k] ?? null,
+    setItem: (k, v) => (data[k] = v),
+    removeItem: (k) => delete data[k],
+  };
+});
+const brief = (list) => list.map(({ role, shown }) => [role, shown]);
+
+it("restores messages, using the full text of a reply still being typed", () => {
+  saveChat([
+    { role: "user", shown: "hi" },
+    { role: "ultron", shown: "Ev", full: "Evolution.", typing: true },
+  ]);
+  assert.deepEqual(brief(loadChat()), [["user", "hi"], ["ultron", "Evolution."]]);
+});
+
+it("keeps only the last 100 messages", () => {
+  saveChat(Array.from({ length: 130 }, (_, i) => ({ role: "user", shown: `m${i}` })));
+  const list = loadChat();
+  assert.equal(list.length, 100);
+  assert.equal(list[0].shown, "m30");
+});
+
+it("ignores broken or foreign data", () => {
+  assert.deepEqual(loadChat(), []);
+  for (const bad of ["{oops", "null", "{}", '[null,{"role":"system","text":"x"},{"role":"user","text":5}]']) {
+    data[KEY] = bad;
+    assert.deepEqual(loadChat(), []);
+  }
+});
+
+it("removes the entry when cleared and survives blocked storage", () => {
+  saveChat([{ role: "user", shown: "hi" }]);
+  saveChat([]);
+  assert.equal(KEY in data, false);
+  globalThis.localStorage = { getItem() { throw new Error("blocked"); }, setItem() { throw new Error("full"); } };
+  saveChat([{ role: "user", shown: "hi" }]);
+  assert.deepEqual(loadChat(), []);
+});
