@@ -1,3 +1,4 @@
+const FIRST_PART = 30; // short, so the voice starts as soon as possible
 const MIN_PART = 90;
 const MAX_PARTS = 4; // Fish Audio allows 5 requests at a time
 
@@ -7,9 +8,9 @@ export function splitSpeech(speech) {
   const target = Math.max(MIN_PART, Math.ceil(speech.length / MAX_PARTS));
   const parts = [];
   let part = "";
-  for (const sentence of speech.match(/[^.!?।]+[.!?।]*["”'’)]*\s*|[.!?।]+\s*/g) || []) {
+  for (const sentence of speech.match(/[^.!?।。！？]+[.!?।。！？]*["”'’)]*\s*|[.!?।。！？]+\s*/g) || []) {
     part += sentence;
-    if (part.length >= target) {
+    if (part.length >= (parts.length ? target : FIRST_PART)) {
       parts.push(part.trim());
       part = "";
     }

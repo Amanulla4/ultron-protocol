@@ -135,7 +135,7 @@ describe("replies", () => {
     for (const body of bodies) {
       mockFetch({ groq: [answer("Evolution.")] });
       const res = await send(body);
-      assert.deepEqual([res.statusCode, res.body], [200, { text: "Evolution.", speech: null, voice: null }]);
+      assert.deepEqual([res.statusCode, res.body], [200, { text: "Evolution.", speech: "Evolution.", voice: null }]);
       assert.equal("tools" in calls.at(-1).body, body.mode === "chat");
     }
   });

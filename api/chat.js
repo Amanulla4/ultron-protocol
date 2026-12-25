@@ -48,7 +48,7 @@ function readReply(data) {
   const choice = data.choices?.[0];
   const result = parseReply(choice?.message?.content);
   // Cut off before the Roman part: treat as empty so it is retried with more room.
-  if (choice?.finish_reason === "length" && !result.speech) return { text: "", speech: null };
+  if (choice?.finish_reason === "length" && !result.split) return { text: "", speech: null };
   return result;
 }
 

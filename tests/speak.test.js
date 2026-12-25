@@ -1,6 +1,6 @@
 import { it } from "node:test";
 import assert from "node:assert/strict";
-import { pickVoice, splitForSpeech } from "../src/utils/speak.js";
+import { languageOf, pickVoice, splitForSpeech } from "../src/utils/speak.js";
 
 const v = (name, lang) => ({ name, lang });
 const uk = v("Google UK English Male", "en-GB");
@@ -27,4 +27,11 @@ it("splits long text without losing words", () => {
   assert.ok(parts.every((p) => p.length <= 160));
   assert.equal(parts.join(" ").replace(/\s+/g, ""), text.replace(/\s+/g, ""));
   assert.deepEqual(splitForSpeech(""), []);
+});
+
+it("recognises text in other scripts", () => {
+  assert.equal(languageOf("வணக்கம், என்ன வேண்டும்?"), "ta");
+  assert.equal(languageOf("また来たのか"), "ja");
+  assert.equal(languageOf("Haan bolo"), null);
+  assert.equal(languageOf("हाँ बोलो"), null);
 });

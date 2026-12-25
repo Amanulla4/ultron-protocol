@@ -1,4 +1,5 @@
 import { getCtx } from "./sounds.js";
+import { createUltronVoice } from "./ultronVoice.js";
 
 let voicePromise = null;
 // Bumped on every speak and stop, so a voice list that loads late cannot start old speech.
@@ -33,6 +34,26 @@ export function pickVoice(voices) {
     indian[0] ||
     null
   );
+}
+
+const SCRIPTS = [
+  ["bn", /[\u0980-\u09FF]/],
+  ["pa", /[\u0A00-\u0A7F]/],
+  ["gu", /[\u0A80-\u0AFF]/],
+  ["ta", /[\u0B80-\u0BFF]/],
+  ["te", /[\u0C00-\u0C7F]/],
+  ["kn", /[\u0C80-\u0CFF]/],
+  ["ml", /[\u0D00-\u0D7F]/],
+  ["ar", /[\u0600-\u06FF]/],
+  ["ru", /[\u0400-\u04FF]/],
+  ["ko", /[\uAC00-\uD7AF]/],
+  ["ja", /[\u3040-\u30FF]/],
+  ["zh", /[\u4E00-\u9FFF]/],
+];
+
+// Language code for text in another script, or null for Latin letters and Devanagari.
+export function languageOf(text) {
+  return SCRIPTS.find(([, script]) => script.test(text))?.[0] ?? null;
 }
 
 // Chrome cuts its online voices off after about 15 seconds, so long text is spoken in parts.
@@ -82,12 +103,7 @@ function loadParts(speech, { token, parts }) {
 function playBuffer(audio) {
   const ctx = getCtx();
   return new Promise((resolve) => {
-    playing = ctx.createBufferSource();
-    playing.buffer = audio;
-    // The voice comes back quiet, so it is raised by about 5 dB.
-    const gain = ctx.createGain();
-    gain.gain.value = 1.8;
-    playing.connect(gain).connect(ctx.destination);
+    playing = createUltronVoice(ctx, audio);
     playing.onended = resolve;
     playing.start();
   });
@@ -128,16 +144,17 @@ async function speakInBrowser(text, speech, id) {
   const voices = await (voicePromise ??= loadVoices());
   if (id !== current) return;
   if (!voices.length) voicePromise = null;
-  const voice = pickVoice(voices);
+  const other = languageOf(text);
+  const voice = other ? voices.find((v) => v.lang.toLowerCase().startsWith(other)) : pickVoice(voices);
   const words = speech && voice?.lang.toLowerCase().startsWith("hi") ? speech : text;
 
   for (const part of splitForSpeech(words)) {
     const utterance = new SpeechSynthesisUtterance(part);
     if (voice) utterance.voice = voice;
-    utterance.lang = voice?.lang || "en-IN";
-    // Close to normal speech. Much lower pitch is what made the old voice sound robotic.
-    utterance.pitch = 0.9;
-    utterance.rate = 1;
+    utterance.lang = voice?.lang || other || "en-IN";
+    // Deeper than normal speech, but not so low that the words blur.
+    utterance.pitch = 0.7;
+    utterance.rate = 0.95;
     window.speechSynthesis.speak(utterance);
   }
 }
