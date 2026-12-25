@@ -84,7 +84,10 @@ function playBuffer(audio) {
   return new Promise((resolve) => {
     playing = ctx.createBufferSource();
     playing.buffer = audio;
-    playing.connect(ctx.destination);
+    // The voice comes back quiet, so it is raised by about 5 dB.
+    const gain = ctx.createGain();
+    gain.gain.value = 1.8;
+    playing.connect(gain).connect(ctx.destination);
     playing.onended = resolve;
     playing.start();
   });
