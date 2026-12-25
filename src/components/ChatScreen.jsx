@@ -174,14 +174,14 @@ export default function ChatScreen({ onBack }) {
   }
 
   return (
-    <div className="min-h-screen w-full bg-black flex flex-col">
-      <div className="flex items-center justify-between px-4 py-3 border-b border-zinc-900">
+    <div className="h-dvh w-full bg-black flex flex-col">
+      <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-900">
         <button
           onClick={() => {
             playBlip();
             onBack();
           }}
-          className="text-zinc-500 hover:text-cyan-400 font-mono text-xs flex items-center gap-1"
+          className="-ml-2 p-2 text-zinc-500 hover:text-cyan-400 font-mono text-xs flex items-center gap-1"
         >
           <RotateCcw size={13} /> back
         </button>
@@ -213,7 +213,7 @@ export default function ChatScreen({ onBack }) {
         </div>
       </div>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-6 flex flex-col gap-4">
+      <div ref={scrollRef} role="log" className="flex-1 min-h-0 overflow-y-auto px-4 py-6 flex flex-col gap-4">
         {messages.length === 0 && (
           <p className="text-zinc-600 font-mono text-sm text-center mt-10">connection open. say something.</p>
         )}
@@ -237,13 +237,15 @@ export default function ChatScreen({ onBack }) {
         </p>
       )}
 
-      <div className="border-t border-zinc-900 p-3 flex gap-2">
+      <div className="border-t border-zinc-900 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-2">
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && sendMessage()}
           maxLength={1000}
-          placeholder="type or speak to Ultron..."
+          placeholder="talk to Ultron..."
+          aria-label="message to Ultron"
+          enterKeyHint="send"
           className="flex-1 bg-zinc-950 border border-zinc-800 focus:border-cyan-500 outline-none text-zinc-200 font-mono text-base px-4 py-3 placeholder-zinc-600 min-w-0"
         />
         <button
@@ -252,12 +254,14 @@ export default function ChatScreen({ onBack }) {
             listening ? "bg-cyan-500 animate-pulse" : "bg-zinc-800 hover:bg-zinc-700"
           }`}
           title={listening ? "Stop listening" : "Speak to Ultron"}
+          aria-label={listening ? "Stop listening" : "Speak to Ultron"}
         >
           {listening ? <MicOff size={18} className="text-black" /> : <Mic size={18} className="text-zinc-300" />}
         </button>
         <button
           onClick={sendMessage}
           disabled={loading || !input.trim()}
+          aria-label="Send"
           className="bg-cyan-500 hover:bg-cyan-400 disabled:bg-zinc-800 px-4 flex items-center justify-center transition-colors"
         >
           <Send size={18} className="text-black" />

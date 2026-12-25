@@ -1,16 +1,98 @@
-# React + Vite
+# Ultron Protocol
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A fan-made, Marvel-themed AI chatbot that answers in Hinglish, in character as Ultron.
 
-Currently, two official plugins are available:
+Live: https://ultron-protocol.vercel.app
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Mode | URL | What it does |
+| --- | --- | --- |
+| Chat | `/chat` | Conversation with live web search, voice input and voice output |
+| Roast Me | `/roast` | A short roast from your name and an optional fact |
+| Ultron Predicts | `/predict` | A dramatic prediction about your goal |
+| Villain Origin | `/origin` | An origin story from four answers |
 
-## React Compiler
+Results can be shared or downloaded as an image card. Chat history is stored only in the
+visitor's browser, and the delete button in the chat header clears it.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Stack
 
-## Expanding the Oxlint configuration
+- React 19, Vite and Tailwind CSS 4
+- One Vercel serverless function, `api/chat.js`
+- [Groq](https://console.groq.com/docs/models) running `openai/gpt-oss-120b`
+- [Tavily](https://tavily.com) for web search in chat mode
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+## Run it locally
+
+You need Node.js 22, a Groq API key and a Tavily API key.
+
+```bash
+npm ci
+cp .env.example .env.local   # then fill in both keys
+npx vercel dev               # frontend and /api/chat together
+```
+
+`npm run dev` starts only the frontend, so requests to `/api/chat` fail there.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run build` | Production build |
+| `npm run lint` | Lint with oxlint |
+| `npm test` | API handler and chat storage tests, with Groq and Tavily mocked |
+
+## Deploy
+
+Import the repository in Vercel and set `GROQ_API_KEY` and `TAVILY_API_KEY` under
+**Settings → Environment Variables**. With the repository connected under
+**Settings → Git**, each push to `main` deploys. `vercel.json` makes the mode URLs
+work on refresh, so a new page needs an entry there and in `src/utils/useRoute.js`.
+
+## Rate limiting
+
+The function allows each IP address 15 requests a minute and 120 an hour
+(`api/_lib/rateLimit.js`). Those counts live in the memory of one serverless instance, so
+add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
+
+1. **Firewall → Configure → New Rule**
+2. If **Request Path** equals `/api/chat`
+3. Then **Rate Limit**, Fixed Window, 60 seconds, 15 requests, key **IP**, action **429**
+4. Save, review the changes and publish
+
+## API
+
+`POST /api/chat` with JSON:
+
+| `mode` | Fields (maximum characters) |
+| --- | --- |
+| `chat` | `message` (1000), `history`: a list of `{ role, content }` |
+| `roast` | `name` (60), `fact` (300, optional) |
+| `predict`, `origin` | `message` (1000) |
+
+Only the last 20 history items are used. Each `role` must be `user` or `assistant`, and
+each `content` can have up to 2000 characters.
+
+Success returns `{ "text": "..." }`. Errors return `{ "error": "...", "code": "..." }`:
+
+| Status | `code` | Meaning |
+| --- | --- | --- |
+| 400 | `bad_request` | Invalid input |
+| 405 | `method` | Not a POST request |
+| 429 | `rate_limited` | Too many requests from this IP address |
+| 500 | `config`, `internal` | Missing API key, or an unexpected error |
+| 502 | `upstream`, `empty` | Groq failed, or returned no text twice |
+| 503 | `busy` | Groq's own rate limit was reached |
+| 504 | `timeout` | Groq took longer than 12 seconds |
+
+## Logs
+
+Each request that reaches the handler writes one JSON line, visible under **Logs** in Vercel:
+
+```json
+{"event":"chat","status":200,"latency_ms":1840,"mode":"chat","groq_calls":2,"searches":1,"prompt_tokens":1510,"completion_tokens":96,"total_tokens":1606}
+```
+
+Failures add `error` and `reason`. Message text, names, search queries and IP addresses
+are never logged.
+
+## Disclaimer
+
+This is an unofficial fan project, not affiliated with or endorsed by Marvel or Disney.

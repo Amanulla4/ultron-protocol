@@ -25,7 +25,7 @@ export function playBlip() {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.1);
-  } catch (e) {
+  } catch {
     // audio not available, fail silently
   }
 }
@@ -45,7 +45,9 @@ export function playPulse() {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 1.5);
-  } catch (e) {}
+  } catch {
+    // audio not available, fail silently
+  }
 }
 
 // Static/glitch burst — used when Ultron message arrives
@@ -69,7 +71,9 @@ export function playGlitchBurst() {
     filter.connect(gain);
     gain.connect(ctx.destination);
     noise.start();
-  } catch (e) {}
+  } catch {
+    // audio not available, fail silently
+  }
 }
 
 // Soft key-press tick — used while typing effect plays
@@ -86,5 +90,7 @@ export function playTick() {
     gain.connect(ctx.destination);
     osc.start();
     osc.stop(ctx.currentTime + 0.02);
-  } catch (e) {}
+  } catch {
+    // audio not available, fail silently
+  }
 }

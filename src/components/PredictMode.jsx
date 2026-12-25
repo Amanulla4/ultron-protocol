@@ -3,6 +3,7 @@ import { Eye, RotateCcw } from "lucide-react";
 import { useUltronReply } from "../utils/useUltronReply";
 import CardActions from "./CardActions";
 import ErrorNote from "./ErrorNote";
+import { reveal } from "../utils/reveal";
 import { playBlip } from "../utils/sounds";
 
 export default function PredictMode({ onBack }) {
@@ -16,13 +17,13 @@ export default function PredictMode({ onBack }) {
   }
 
   return (
-    <div className="min-h-screen w-full bg-black flex flex-col items-center px-6 py-10">
+    <div className="min-h-dvh w-full bg-black flex flex-col items-center px-6 py-10">
       <button
         onClick={() => {
           playBlip();
           onBack();
         }}
-        className="self-start text-zinc-500 hover:text-cyan-400 font-mono text-sm mb-8 flex items-center gap-1"
+        className="self-start -ml-2 p-2 text-zinc-500 hover:text-cyan-400 font-mono text-sm mb-6 flex items-center gap-1"
       >
         <RotateCcw size={14} /> back
       </button>
@@ -38,6 +39,7 @@ export default function PredictMode({ onBack }) {
           onChange={(e) => setGoal(e.target.value)}
           maxLength={1000}
           placeholder="e.g. I want to build a startup that changes everything"
+          aria-label="your goal or dream"
           rows={3}
           className="bg-zinc-950 border border-zinc-800 focus:border-cyan-500 outline-none text-zinc-200 font-mono text-base px-4 py-3 placeholder-zinc-600 resize-none"
         />
@@ -51,13 +53,13 @@ export default function PredictMode({ onBack }) {
       </div>
 
       {error && (
-        <div className="w-full max-w-sm mt-8">
+        <div ref={reveal} className="w-full max-w-sm mt-8">
           <ErrorNote message={error} onRetry={getPrediction} />
         </div>
       )}
 
       {prediction && (
-        <div className="w-full max-w-sm mt-8 border border-cyan-900 bg-zinc-950 p-5">
+        <div ref={reveal} className="w-full max-w-sm mt-8 border border-cyan-900 bg-zinc-950 p-5">
           <p className="text-zinc-100 font-mono text-lg leading-relaxed break-words">"{prediction}"</p>
           <CardActions text={prediction} kind="predict" />
         </div>

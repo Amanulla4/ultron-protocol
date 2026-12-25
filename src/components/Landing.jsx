@@ -32,7 +32,7 @@ export default function Landing({ onEnterChat, onEnterRoast, onEnterPredict, onE
   }
 
   return (
-    <div className="min-h-screen w-full bg-black flex flex-col items-center justify-center px-6 relative overflow-hidden">
+    <div className="min-h-dvh w-full bg-black flex flex-col items-center justify-center px-6 py-16 relative overflow-hidden">
       {/* Ambient dot grid */}
       <div
         className="absolute inset-0 opacity-30 pointer-events-none"
@@ -51,7 +51,7 @@ export default function Landing({ onEnterChat, onEnterRoast, onEnterPredict, onE
       </div>
 
       {/* Eyebrow status line */}
-      <p className="relative text-cyan-500/70 font-mono text-[11px] tracking-[0.3em] mb-10 uppercase">
+      <p className="relative text-cyan-500/70 font-mono text-[11px] tracking-[0.3em] mb-10 uppercase text-center">
         // Ultron Protocol — system online
       </p>
 
@@ -108,14 +108,14 @@ export default function Landing({ onEnterChat, onEnterRoast, onEnterPredict, onE
         >
           let it roast you
         </button>
-        <span className="text-zinc-700">|</span>
+        <span className="hidden sm:inline text-zinc-700">|</span>
         <button
           onClick={handleEnterPredict}
           className="text-zinc-500 hover:text-cyan-400 text-sm underline underline-offset-4 flex items-center gap-1 transition-colors"
         >
           <Eye size={13} /> see your future
         </button>
-        <span className="text-zinc-700">|</span>
+        <span className="hidden sm:inline text-zinc-700">|</span>
         <button
           onClick={handleEnterOrigin}
           className="text-zinc-500 hover:text-cyan-400 text-sm underline underline-offset-4 flex items-center gap-1 transition-colors"

@@ -3,6 +3,7 @@ import { Skull, RotateCcw } from "lucide-react";
 import { useUltronReply } from "../utils/useUltronReply";
 import CardActions from "./CardActions";
 import ErrorNote from "./ErrorNote";
+import { reveal } from "../utils/reveal";
 import { playBlip } from "../utils/sounds";
 
 export default function RoastMode({ onBack }) {
@@ -17,13 +18,13 @@ export default function RoastMode({ onBack }) {
   }
 
   return (
-    <div className="min-h-screen w-full bg-black flex flex-col items-center px-6 py-10">
+    <div className="min-h-dvh w-full bg-black flex flex-col items-center px-6 py-10">
       <button
         onClick={() => {
           playBlip();
           onBack();
         }}
-        className="self-start text-zinc-500 hover:text-cyan-400 font-mono text-sm mb-8 flex items-center gap-1"
+        className="self-start -ml-2 p-2 text-zinc-500 hover:text-cyan-400 font-mono text-sm mb-6 flex items-center gap-1"
       >
         <RotateCcw size={14} /> back
       </button>
@@ -39,6 +40,7 @@ export default function RoastMode({ onBack }) {
           onChange={(e) => setRoastName(e.target.value)}
           maxLength={60}
           placeholder="your name"
+          aria-label="your name"
           className="bg-zinc-950 border border-zinc-800 focus:border-cyan-500 outline-none text-zinc-200 font-mono text-base px-4 py-3 placeholder-zinc-600"
         />
         <input
@@ -46,6 +48,8 @@ export default function RoastMode({ onBack }) {
           onChange={(e) => setRoastFact(e.target.value)}
           maxLength={300}
           placeholder="a fact about you (optional)"
+          aria-label="a fact about you (optional)"
+          onKeyDown={(e) => e.key === "Enter" && getRoast()}
           className="bg-zinc-950 border border-zinc-800 focus:border-cyan-500 outline-none text-zinc-200 font-mono text-base px-4 py-3 placeholder-zinc-600"
         />
         <button
@@ -58,13 +62,13 @@ export default function RoastMode({ onBack }) {
       </div>
 
       {error && (
-        <div className="w-full max-w-sm mt-8">
+        <div ref={reveal} className="w-full max-w-sm mt-8">
           <ErrorNote message={error} onRetry={getRoast} />
         </div>
       )}
 
       {roastResult && (
-        <div className="w-full max-w-sm mt-8 border border-cyan-900 bg-zinc-950 p-5">
+        <div ref={reveal} className="w-full max-w-sm mt-8 border border-cyan-900 bg-zinc-950 p-5">
           <p className="text-zinc-100 font-mono text-lg leading-relaxed break-words">"{roastResult}"</p>
           <CardActions text={roastResult} kind="roast" />
         </div>

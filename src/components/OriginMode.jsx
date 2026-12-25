@@ -3,6 +3,7 @@ import { Flame, RotateCcw, ChevronRight } from "lucide-react";
 import { useUltronReply } from "../utils/useUltronReply";
 import CardActions from "./CardActions";
 import ErrorNote from "./ErrorNote";
+import { reveal } from "../utils/reveal";
 import { playBlip } from "../utils/sounds";
 
 const QUESTIONS = [
@@ -47,13 +48,13 @@ export default function OriginMode({ onBack }) {
   }
 
   return (
-    <div className="min-h-screen w-full bg-black flex flex-col items-center px-6 py-10">
+    <div className="min-h-dvh w-full bg-black flex flex-col items-center px-6 py-10">
       <button
         onClick={() => {
           playBlip();
           onBack();
         }}
-        className="self-start text-zinc-500 hover:text-cyan-400 font-mono text-sm mb-8 flex items-center gap-1"
+        className="self-start -ml-2 p-2 text-zinc-500 hover:text-cyan-400 font-mono text-sm mb-6 flex items-center gap-1"
       >
         <RotateCcw size={14} /> back
       </button>
@@ -68,8 +69,9 @@ export default function OriginMode({ onBack }) {
           <p className="text-zinc-500 font-mono text-xs">
             {step + 1} / {QUESTIONS.length}
           </p>
-          <label className="text-zinc-300 font-mono text-sm">{QUESTIONS[step].label}</label>
+          <label htmlFor="origin-answer" className="text-zinc-300 font-mono text-sm">{QUESTIONS[step].label}</label>
           <input
+            id="origin-answer"
             value={current}
             onChange={(e) => setCurrent(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleNext()}
@@ -93,13 +95,13 @@ export default function OriginMode({ onBack }) {
       )}
 
       {error && (
-        <div className="w-full max-w-sm mt-4">
+        <div ref={reveal} className="w-full max-w-sm mt-4">
           <ErrorNote message={error} onRetry={() => generateStory(answers)} />
         </div>
       )}
 
       {story && (
-        <div className="w-full max-w-sm mt-4 border border-cyan-900 bg-zinc-950 p-5">
+        <div ref={reveal} className="w-full max-w-sm mt-4 border border-cyan-900 bg-zinc-950 p-5">
           <p className="text-zinc-100 font-mono text-lg leading-relaxed break-words">"{story}"</p>
           <CardActions text={story} kind="origin" />
           <button
