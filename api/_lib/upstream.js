@@ -2,6 +2,9 @@ const GROQ_TIMEOUT_MS = 12_000;
 const TAVILY_TIMEOUT_MS = 8_000;
 const FISH_TIMEOUT_MS = 20_000;
 
+// "Kabir 2": deep, dry Indian male voice, marked Licensed on fish.audio.
+const DEFAULT_VOICE = "415d226c2e25440fbd46918a0db4e96c";
+
 // Groq limits each model separately, so when the first is busy or unavailable the second
 // can still answer.
 const MODELS = [
@@ -93,8 +96,13 @@ export async function tavilySearch(query) {
 
 // Returns the spoken text as an MP3 buffer.
 export async function fishSpeech(text) {
-  const body = { text, format: "mp3", mp3_bitrate: 64, latency: "balanced" };
-  if (process.env.FISH_VOICE_ID) body.reference_id = process.env.FISH_VOICE_ID;
+  const body = {
+    text,
+    reference_id: process.env.FISH_VOICE_ID || DEFAULT_VOICE,
+    format: "mp3",
+    mp3_bitrate: 64,
+    latency: "balanced",
+  };
 
   const { ok, status, data } = await post("https://api.fish.audio/v1/tts", {
     headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: "s3-pro-free" },
