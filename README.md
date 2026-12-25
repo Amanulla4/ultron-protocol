@@ -95,6 +95,8 @@ Each request that reaches the handler writes one JSON line, visible under **Logs
 {"event":"chat","status":200,"latency_ms":1840,"mode":"chat","model_calls":2,"searches":1,"prompt_tokens":1510,"completion_tokens":96,"total_tokens":1606}
 ```
 
+`fallback_reason` appears when a model failed and the next one was asked instead.
+
 Failures add `error` and `reason`. Message text, names, search queries and IP addresses
 are never logged.
 
