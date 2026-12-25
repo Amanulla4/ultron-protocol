@@ -3,7 +3,7 @@
 export function createUltronVoice(ctx, buffer) {
   const source = ctx.createBufferSource();
   source.buffer = buffer;
-  source.playbackRate.value = 0.9; // about two semitones deeper
+  source.playbackRate.value = 0.93; // a little over one semitone deeper
 
   const mix = ctx.createDynamicsCompressor(); // keeps the added layers from clipping
   const layer = (level, ...nodes) => {
@@ -15,11 +15,11 @@ export function createUltronVoice(ctx, buffer) {
   layer(0.9);
 
   // Very short echoes feeding back on themselves sound like a metal shell.
-  for (const [time, level] of [[0.009, 0.32], [0.017, 0.22]]) {
+  for (const [time, level] of [[0.009, 0.2], [0.017, 0.12]]) {
     const delay = ctx.createDelay(0.1);
     delay.delayTime.value = time;
     const feedback = ctx.createGain();
-    feedback.gain.value = 0.5;
+    feedback.gain.value = 0.3;
     delay.connect(feedback).connect(delay);
     layer(level, delay);
   }
@@ -31,7 +31,7 @@ export function createUltronVoice(ctx, buffer) {
   oscillator.frequency.value = 55;
   oscillator.connect(ring.gain);
   oscillator.start();
-  layer(0.3, ring);
+  layer(0.12, ring);
 
   const bass = ctx.createBiquadFilter();
   bass.type = "lowshelf";
