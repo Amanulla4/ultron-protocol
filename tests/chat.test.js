@@ -177,6 +177,20 @@ describe("replies", () => {
 });
 
 describe("spoken version", () => {
+  it("is put back into earlier replies, and refused on user messages", async () => {
+    mockFetch({ groq: [answer("ok")] });
+    const history = [
+      { role: "user", content: "hi", speech: "x" },
+      { role: "assistant", content: "Haan bolo", speech: "हाँ बोलो" },
+    ];
+    await send({ mode: "chat", message: "kya", history });
+    const { messages } = groqCalls()[0].body;
+    assert.deepEqual(messages.slice(-4, -2), [
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "हाँ बोलो\n[[ROMAN]]\nHaan bolo" },
+    ]);
+  });
+
   const raw = "अरे, क्या हुआ?\n[[ROMAN]]\nArre, kya hua?";
 
   it("is split from the shown text", async () => {

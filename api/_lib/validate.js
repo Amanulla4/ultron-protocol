@@ -28,15 +28,19 @@ function cleanHistory(history) {
   if (history === undefined || history === null) return [];
   if (!Array.isArray(history)) throw new BadRequest("history must be a list");
 
-  // Only role and content are copied, so extra fields (tool_calls etc.) never reach the model.
+  // Only these fields are copied, so extra fields (tool_calls etc.) never reach the model.
   return history.slice(-LIMITS.historyItems).map((item) => {
     if (!item || !ALLOWED_ROLES.has(item.role)) {
       throw new BadRequest("history can only contain user and assistant messages");
     }
-    return {
+    const clean = {
       role: item.role,
       content: text(item.content, "history content", { max: LIMITS.historyContent }),
     };
+    if (item.role === "assistant" && item.speech) {
+      clean.speech = text(item.speech, "history speech", { max: LIMITS.historyContent });
+    }
+    return clean;
   });
 }
 

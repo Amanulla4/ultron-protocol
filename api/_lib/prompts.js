@@ -33,7 +33,7 @@ const ROMAN_MARK = "[[ROMAN]]";
 // The Devanagari version is for the voice, which mispronounces Hindi typed in Roman
 // letters. It comes first because the model writes better Hindi in its own script.
 // Sent last so long chats do not bury it.
-const OUTPUT_FORMAT = `Write your answer twice, as in the earlier turns: first with every Hindi word in DEVANAGARI script and English words in English letters, then a line with only ${ROMAN_MARK}, then the same words in Roman script. Speak with "tum" verbs (lo, karo, do), never "tu" verbs (le, kar, de). Use plain English in both only when their message is a full English sentence. "hi", "hello", "ok" and similar get Hinglish. Never reuse lines from the first few turns, they only show the tone.`;
+const OUTPUT_FORMAT = `Write your answer twice, as in the earlier turns: first with every Hindi word in DEVANAGARI script (even though the user types Hindi in Roman letters) and English words in English letters, then a line with only ${ROMAN_MARK}, then the same words in Roman script. Speak with "tum" verbs (lo, karo, do), never "tu" verbs (le, kar, de). Use plain English in both only when their message is a full English sentence. "hi", "hello", "ok" and similar get Hinglish. Never reuse lines from the first few turns, they only show the tone.`;
 
 // Sample turns placed before the real chat. They set the tone and the output shape far more
 // reliably than describing either one.
@@ -74,6 +74,12 @@ const EXAMPLES = {
   ],
 };
 
+// Earlier replies go back in the two-part shape, otherwise the model stops following it.
+const historyTurn = ({ role, content, speech }) => ({
+  role,
+  content: speech ? `${speech}\n${ROMAN_MARK}\n${content}` : content,
+});
+
 const exampleTurns = (mode) =>
   EXAMPLES[mode].flatMap(([user, hindi, roman]) => [
     { role: "user", content: user },
@@ -96,7 +102,7 @@ export function buildMessages(input) {
   return [
     { role: "system", content: SYSTEM_PROMPT + (TASKS[input.mode] || chatNote(today())) },
     ...exampleTurns(input.mode),
-    ...(input.history || []),
+    ...(input.history || []).map(historyTurn),
     { role: "user", content: userTurn(input) },
     { role: "system", content: OUTPUT_FORMAT },
   ];

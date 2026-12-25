@@ -65,7 +65,7 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 
 | `mode` | Fields (maximum characters) |
 | --- | --- |
-| `chat` | `message` (1000), `history`: a list of `{ role, content }` |
+| `chat` | `message` (1000), `history`: a list of `{ role, content, speech? }` |
 | `roast` | `name` (60), `fact` (300, optional) |
 | `predict`, `origin` | `message` (1000) |
 

@@ -9,7 +9,7 @@ export function loadChat() {
     return saved
       .filter((m) => (m?.role === "user" || m?.role === "ultron") && typeof m.text === "string" && m.text)
       .slice(-MAX_MESSAGES)
-      .map((m) => ({ id: crypto.randomUUID(), role: m.role, shown: m.text }));
+      .map((m) => ({ id: crypto.randomUUID(), role: m.role, shown: m.text, speech: typeof m.speech === "string" ? m.speech : undefined }));
   } catch {
     return [];
   }
@@ -22,7 +22,7 @@ export function saveChat(messages) {
       return;
     }
     // `full` is the whole reply even while it is still being typed out on screen.
-    const saved = messages.slice(-MAX_MESSAGES).map((m) => ({ role: m.role, text: m.full || m.shown }));
+    const saved = messages.slice(-MAX_MESSAGES).map((m) => ({ role: m.role, text: m.full || m.shown, speech: m.speech || undefined }));
     localStorage.setItem(KEY, JSON.stringify(saved));
   } catch {
     // The chat still works, it just will not be there next time.

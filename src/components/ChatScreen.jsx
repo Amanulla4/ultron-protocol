@@ -99,6 +99,7 @@ export default function ChatScreen({ onBack }) {
       const history = list.slice(0, -1).slice(-HISTORY_ITEMS).map((m) => ({
         role: m.role === "user" ? "user" : "assistant",
         content: (m.full || m.shown).slice(0, HISTORY_CHARS),
+        speech: m.speech?.slice(0, HISTORY_CHARS),
       }));
       const answer = await askUltron({ mode: "chat", history, message: list.at(-1).shown });
       if (request !== requestRef.current) return;
@@ -106,7 +107,7 @@ export default function ChatScreen({ onBack }) {
 
       playGlitchBurst();
       const id = crypto.randomUUID();
-      setMessages((prev) => [...prev, { id, role: "ultron", shown: "", full: reply, typing: true }]);
+      setMessages((prev) => [...prev, { id, role: "ultron", shown: "", full: reply, speech: answer.speech, typing: true }]);
       typeOut(id, reply);
       if (voiceOnRef.current) speakText(answer);
     } catch (err) {
