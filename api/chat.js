@@ -81,13 +81,15 @@ function buildMessages({ mode, history, message, name, fact }) {
   return [{ role: "system", content: SYSTEM_PROMPT }, ...history, { role: "user", content: message }];
 }
 
-async function runToolCall(call, index) {
+async function runToolCall(call, index, stats) {
   if (call.function?.name !== "web_search" || index >= MAX_SEARCHES) return "Search unavailable right now.";
   try {
     const { query } = JSON.parse(call.function.arguments);
     if (typeof query !== "string" || !query.trim()) return "Search unavailable right now.";
+    stats.searches++;
     return await tavilySearch(query.slice(0, 400));
-  } catch {
+  } catch (err) {
+    stats.search_error = err instanceof UpstreamError ? err.reason : "bad_arguments";
     return "Search unavailable right now.";
   }
 }
@@ -97,22 +99,32 @@ const replyText = (data) => data.choices?.[0]?.message?.content?.trim() || "";
 // Groq rejects its own output with this code when the model writes a malformed tool call.
 const isToolFailure = (err) => err instanceof UpstreamError && err.reason === "tool_use_failed";
 
-async function generateReply(input) {
+// Records token use and call count for the log line. `stats` never holds any text.
+async function trackedGroq(stats, messages, options) {
+  stats.groq_calls++;
+  const data = await callGroq(messages, options);
+  stats.prompt_tokens += data.usage?.prompt_tokens || 0;
+  stats.completion_tokens += data.usage?.completion_tokens || 0;
+  stats.total_tokens += data.usage?.total_tokens || 0;
+  return data;
+}
+
+async function generateReply(input, stats) {
   const messages = buildMessages(input);
   let searchResults = "";
   let text = "";
 
   try {
-    const first = await callGroq(messages, { tools: input.mode === "chat" ? tools : undefined });
+    const first = await trackedGroq(stats, messages, { tools: input.mode === "chat" ? tools : undefined });
     const reply = first.choices?.[0]?.message;
 
     if (reply?.tool_calls?.length) {
-      const results = await Promise.all(reply.tool_calls.map(runToolCall));
+      const results = await Promise.all(reply.tool_calls.map((call, i) => runToolCall(call, i, stats)));
       searchResults = results.join("\n\n");
 
       // Second call: no tools included at all, so the model
       // structurally cannot attempt another tool call here.
-      const second = await callGroq([
+      const second = await trackedGroq(stats, [
         ...messages,
         { role: "assistant", content: reply.content || "", tool_calls: reply.tool_calls },
         ...reply.tool_calls.map((call, i) => ({ role: "tool", tool_call_id: call.id, content: results[i] })),
@@ -136,21 +148,41 @@ async function generateReply(input) {
         },
       ]
     : messages;
-  text = replyText(await callGroq(plain, { maxTokens: 1200 }));
+  text = replyText(await trackedGroq(stats, plain, { maxTokens: 1200 }));
   if (!text) throw new UpstreamError("empty", "empty_reply");
   return text;
 }
 
 export default async function handler(req, res) {
+  const startedAt = Date.now();
+  const stats = {
+    mode: null,
+    groq_calls: 0,
+    searches: 0,
+    prompt_tokens: 0,
+    completion_tokens: 0,
+    total_tokens: 0,
+  };
+
+  // Every response goes through here, so each request writes exactly one log line.
+  // Never add message text, names, search queries or IP addresses to it.
+  function finish(status, body, reason) {
+    const line = { event: "chat", status, latency_ms: Date.now() - startedAt, ...stats };
+    if (body.code) line.error = body.code;
+    if (reason) line.reason = reason;
+    (status >= 500 ? console.error : console.log)(JSON.stringify(line));
+    return res.status(status).json(body);
+  }
+
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
-    return res.status(405).json({ error: "Method not allowed" });
+    return finish(405, { error: "Method not allowed", code: "method" });
   }
 
   const retryAfter = checkRateLimit(clientIp(req));
   if (retryAfter > 0) {
     res.setHeader("Retry-After", String(retryAfter));
-    return res.status(429).json({ error: "Too many requests", code: "rate_limited", retryAfter });
+    return finish(429, { error: "Too many requests", code: "rate_limited", retryAfter });
   }
 
   let input;
@@ -159,14 +191,17 @@ export default async function handler(req, res) {
     input = validateBody(req.body);
   } catch (err) {
     const error = err instanceof BadRequest ? err.message : "Invalid JSON";
-    return res.status(400).json({ error, code: "bad_request" });
+    return finish(400, { error, code: "bad_request" });
   }
+  stats.mode = input.mode;
+
   try {
-    const text = await generateReply(input);
-    return res.status(200).json({ text });
+    const text = await generateReply(input, stats);
+    return finish(200, { text });
   } catch (err) {
-    const code = err instanceof UpstreamError ? err.code : "internal";
-    console.error("chat failed:", code, err instanceof UpstreamError ? err.reason : err.name);
-    return res.status(STATUS_BY_CODE[code] || 500).json({ error: "Ultron could not answer", code });
+    const known = err instanceof UpstreamError;
+    const code = known ? err.code : "internal";
+    const body = { error: "Ultron could not answer", code };
+    return finish(STATUS_BY_CODE[code] || 500, body, known ? err.reason : err.name);
   }
 }

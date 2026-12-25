@@ -6,7 +6,9 @@ import { resetRateLimit } from "../api/_lib/rateLimit.js";
 const GROQ = "https://api.groq.com/openai/v1/chat/completions";
 const TAVILY = "https://api.tavily.com/search";
 const realFetch = globalThis.fetch;
+const realConsole = { log: console.log, error: console.error };
 
+let logs;
 let calls;
 let replies;
 
@@ -33,6 +35,8 @@ function mockFetch({ groq = [], tavily = [] }) {
 
 beforeEach(() => {
   calls = [];
+  logs = [];
+  console.log = console.error = (...args) => logs.push(args.join(" "));
   resetRateLimit();
   process.env.GROQ_API_KEY = "test-groq";
   process.env.TAVILY_API_KEY = "test-tavily";
@@ -48,6 +52,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   globalThis.fetch = realFetch;
+  Object.assign(console, realConsole);
 });
 
 async function send(body, { method = "POST", ip = "1.1.1.1" } = {}) {
@@ -191,5 +196,43 @@ describe("errors", () => {
     delete process.env.GROQ_API_KEY;
     const res = await send({ mode: "chat", message: "hi" });
     assert.deepEqual([res.statusCode, res.body.code, calls.length], [500, "config", 0]);
+  });
+});
+
+describe("logs", () => {
+  it("writes one line with mode, latency and tokens summed over calls", async () => {
+    mockFetch({ groq: [toolCall(), reply({ content: "CSK." })], tavily: [searchHit] });
+    await send({ mode: "chat", message: "ipl?" });
+    assert.equal(logs.length, 1);
+    const { latency_ms, ...line } = JSON.parse(logs[0]);
+    assert.ok(latency_ms >= 0);
+    assert.deepEqual(line, {
+      event: "chat",
+      status: 200,
+      mode: "chat",
+      groq_calls: 2,
+      searches: 1,
+      prompt_tokens: 20,
+      completion_tokens: 10,
+      total_tokens: 30,
+    });
+  });
+
+  it("never logs what the user typed, what Ultron said, or the IP", async () => {
+    const secret = "SECRETTEXT";
+    const badRequest = { status: 400, body: { error: { code: "bad", message: secret, failed_generation: secret } } };
+    mockFetch({
+      groq: [toolCall(`{"query":"${secret}"}`), answer(secret), toolCall(`${secret}{`), answer(secret), answer(secret), badRequest],
+      tavily: [{ status: 500, body: { detail: secret } }],
+    });
+    const history = [{ role: "user", content: secret }];
+    await send({ mode: "chat", message: secret, history });
+    await send({ mode: "chat", message: secret });
+    await send({ mode: "roast", name: secret, fact: secret });
+    await send({ mode: "origin", message: secret });
+    await send({ mode: secret, message: secret });
+    assert.equal(logs.length, 5);
+    assert.doesNotMatch(logs.join("\n"), /SECRETTEXT|1\.1\.1\.1/);
+    assert.deepEqual(logs.map((l) => JSON.parse(l).status), [200, 200, 200, 502, 400]);
   });
 });
