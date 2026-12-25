@@ -13,13 +13,13 @@ const GEMINI = {
   timeoutMs: GEMINI_TIMEOUT_MS,
 };
 
-// Tried in order. Gemini is the smartest and the best at Hinglish, and is skipped when its
-// key is not set. "minimal" thinking keeps it near 4 seconds; Gemini 3.8 Flash does not
-// allow that and took over 10. Free limits are counted per model, so a second model of
+// Tried in order. Gemini writes the best Hinglish, and is skipped when its key is not set.
+// Flash-Lite comes first because it answers in about 2 seconds; on the free tier the bigger
+// Flash models often took over 8. Free limits are counted per model, so a second model of
 // each provider helps when the first is busy. `extraTokens` leaves room for hidden reasoning.
 const MODELS = [
-  { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.6-flash", reasoning_effort: "minimal" } },
   { provider: GEMINI, extraTokens: 600, params: { model: "gemini-3.5-flash-lite", reasoning_effort: "minimal" } },
+  { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.6-flash", reasoning_effort: "minimal" } },
   {
     provider: GROQ,
     extraTokens: 1800,

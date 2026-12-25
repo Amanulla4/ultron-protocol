@@ -301,7 +301,7 @@ describe("Gemini", () => {
     mockFetch({ gemini: [timeout(), toolCall(), answer("CSK.")], tavily: [searchHit] });
     assert.equal((await send({ mode: "chat", message: "ipl?" })).body.text, "CSK.");
     const asked = calls.filter((c) => c.url === GEMINI).map((c) => c.body.model);
-    assert.deepEqual(asked, ["gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite"]);
+    assert.deepEqual(asked, ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.6-flash"]);
   });
 
   it("gets its tool call back unchanged and no tools, while Groq gets only known fields", async () => {

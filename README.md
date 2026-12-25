@@ -18,7 +18,7 @@ visitor's browser, and the delete button in the chat header clears it.
 
 - React 19, Vite and Tailwind CSS 4
 - One Vercel serverless function, `api/chat.js`
-- [Gemini](https://ai.google.dev/gemini-api/docs) running `gemini-3.6-flash`, then `gemini-3.5-flash-lite`, when `GEMINI_API_KEY` is set. On its free tier, Google may use the messages to improve its products
+- [Gemini](https://ai.google.dev/gemini-api/docs) running `gemini-3.5-flash-lite`, then `gemini-3.6-flash`, when `GEMINI_API_KEY` is set. On its free tier, Google may use the messages to improve its products
 - [Groq](https://console.groq.com/docs/models) running `qwen/qwen3.8-27b`, then `openai/gpt-oss-120b`, when Gemini is not set up or fails
 - [Tavily](https://tavily.com) for web search in chat mode
 - [Fish Audio](https://docs.fish.audio) `s3-pro-free` for the voice, optional. It is free under fair-use
