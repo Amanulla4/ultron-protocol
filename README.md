@@ -18,7 +18,7 @@ visitor's browser, and the delete button in the chat header clears it.
 
 - React 19, Vite and Tailwind CSS 4
 - One Vercel serverless function, `api/chat.js`
-- [Groq](https://console.groq.com/docs/models) running `openai/gpt-oss-120b`, with `qwen/qwen3.8-27b` when it is busy
+- [Groq](https://console.groq.com/docs/models) running `qwen/qwen3.8-27b`, with `openai/gpt-oss-120b` as the backup
 - [Tavily](https://tavily.com) for web search in chat mode
 - [Fish Audio](https://docs.fish.audio) `s3-pro-free` for the voice, optional. It is free under fair-use
   limits and meant for testing, so the app falls back to the browser's voice when it fails

@@ -201,9 +201,9 @@ it("falls back to the second model when the first is busy", async () => {
 describe("errors", () => {
   const cases = [
     ["Groq timeout", [timeout()], 504, "timeout"],
-    ["Groq network failure", [new TypeError("fetch failed")], 502, "upstream"],
+    ["Groq network failure on both models", [new TypeError("fetch failed"), new TypeError("fetch failed")], 502, "upstream"],
     ["both models rate limited", [failure(429, "rate_limit_exceeded"), failure(429, "rate_limit_exceeded")], 503, "busy"],
-    ["Groq server error", [failure(500, "internal")], 502, "upstream"],
+    ["Groq server error on both models", [failure(500, "internal"), failure(500, "internal")], 502, "upstream"],
     ["two empty replies", [answer(""), answer("")], 502, "empty"],
   ];
   for (const [label, groq, status, code] of cases) {
@@ -245,7 +245,7 @@ describe("logs", () => {
     const secret = "SECRETTEXT";
     const badRequest = { status: 400, body: { error: { code: "bad", message: secret, failed_generation: secret } } };
     mockFetch({
-      groq: [toolCall(`{"query":"${secret}"}`), answer(secret), toolCall(`${secret}{`), answer(secret), answer(secret), badRequest],
+      groq: [toolCall(`{"query":"${secret}"}`), answer(secret), toolCall(`${secret}{`), answer(secret), answer(secret), badRequest, badRequest],
       tavily: [{ status: 500, body: { detail: secret } }],
     });
     const history = [{ role: "user", content: secret }];
