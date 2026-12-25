@@ -1,9 +1,8 @@
 import React, { useState } from "react";
-import { Skull, Download, RotateCcw } from "lucide-react";
+import { Skull, RotateCcw } from "lucide-react";
 import { useUltronReply } from "../utils/useUltronReply";
+import CardActions from "./CardActions";
 import ErrorNote from "./ErrorNote";
-import { downloadCard } from "../utils/generateCard";
-import { speakText } from "../utils/speak";
 import { playBlip } from "../utils/sounds";
 
 export default function RoastMode({ onBack }) {
@@ -66,21 +65,8 @@ export default function RoastMode({ onBack }) {
 
       {roastResult && (
         <div className="w-full max-w-sm mt-8 border border-cyan-900 bg-zinc-950 p-5">
-          <p className="text-zinc-100 font-mono text-lg leading-relaxed">"{roastResult}"</p>
-          <div className="flex items-center gap-4 mt-4">
-            <button
-              onClick={() => downloadCard(roastResult)}
-              className="flex items-center gap-2 text-cyan-400 hover:text-cyan-300 font-mono text-sm"
-            >
-              <Download size={16} /> download roast card
-            </button>
-            <button
-              onClick={() => speakText(roastResult)}
-              className="text-zinc-500 hover:text-cyan-400 font-mono text-sm"
-            >
-              🔊 replay
-            </button>
-          </div>
+          <p className="text-zinc-100 font-mono text-lg leading-relaxed break-words">"{roastResult}"</p>
+          <CardActions text={roastResult} kind="roast" />
         </div>
       )}
     </div>

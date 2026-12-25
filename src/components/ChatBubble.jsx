@@ -1,6 +1,5 @@
 import React from "react";
-import { Download } from "lucide-react";
-import { downloadCard } from "../utils/generateCard";
+import CardActions from "./CardActions";
 
 export default function ChatBubble({ message }) {
   const { role, shown, typing } = message;
@@ -15,14 +14,7 @@ export default function ChatBubble({ message }) {
         {shown}
         {typing && <span className="animate-pulse">▍</span>}
       </div>
-      {role === "ultron" && !typing && shown.length > 8 && (
-        <button
-          onClick={() => downloadCard(shown)}
-          className="mt-1 flex items-center gap-1 text-zinc-600 hover:text-cyan-400 font-mono text-xs"
-        >
-          <Download size={12} /> screenshot this
-        </button>
-      )}
+      {role === "ultron" && !typing && shown.length > 8 && <CardActions text={shown} kind="chat" compact />}
     </div>
   );
 }
