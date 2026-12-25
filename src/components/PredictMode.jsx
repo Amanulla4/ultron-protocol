@@ -65,6 +65,7 @@ export default function PredictMode({ onBack }) {
         <textarea
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
+          maxLength={1000}
           placeholder="e.g. I want to build a startup that changes everything"
           rows={3}
           className="bg-zinc-950 border border-zinc-800 focus:border-cyan-500 outline-none text-zinc-200 font-mono text-base px-4 py-3 placeholder-zinc-600 resize-none"

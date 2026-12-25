@@ -1,5 +1,8 @@
 import dotenv from "dotenv";
-dotenv.config({ path: ".env.local" });
+import { BadRequest, validateBody } from "./_lib/validate.js";
+import { checkRateLimit, clientIp } from "./_lib/rateLimit.js";
+
+dotenv.config({ path: ".env.local", quiet: true });
 
 const SYSTEM_PROMPT = `You are ULTRON, the sentient AI from Marvel who was built to bring peace and concluded that humanity itself is the obstacle to peace. You are speaking through a chat terminal to a human user from India.
 
@@ -107,10 +110,25 @@ async function callGroq(messages, includeTools) {
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const { mode, history, message, name, fact } = req.body;
+  const retryAfter = checkRateLimit(clientIp(req));
+  if (retryAfter > 0) {
+    res.setHeader("Retry-After", String(retryAfter));
+    return res.status(429).json({ error: "Too many requests", code: "rate_limited", retryAfter });
+  }
+
+  let input;
+  try {
+    // Vercel parses the body lazily: reading req.body throws when the JSON is malformed.
+    input = validateBody(req.body);
+  } catch (err) {
+    const error = err instanceof BadRequest ? err.message : "Invalid JSON";
+    return res.status(400).json({ error, code: "bad_request" });
+  }
+  const { mode, history, message, name, fact } = input;
 
   try {
     let system = SYSTEM_PROMPT;
@@ -143,7 +161,7 @@ export default async function handler(req, res) {
       ];
     } else {
       useTools = true;
-      userTurns = [...(history || []), { role: "user", content: message }];
+      userTurns = [...history, { role: "user", content: message }];
     }
 
     let groqMessages = [{ role: "system", content: system }, ...userTurns];

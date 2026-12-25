@@ -67,12 +67,14 @@ export default function RoastMode({ onBack }) {
         <input
           value={roastName}
           onChange={(e) => setRoastName(e.target.value)}
+          maxLength={60}
           placeholder="your name"
           className="bg-zinc-950 border border-zinc-800 focus:border-cyan-500 outline-none text-zinc-200 font-mono text-base px-4 py-3 placeholder-zinc-600"
         />
         <input
           value={roastFact}
           onChange={(e) => setRoastFact(e.target.value)}
+          maxLength={300}
           placeholder="a fact about you (optional)"
           className="bg-zinc-950 border border-zinc-800 focus:border-cyan-500 outline-none text-zinc-200 font-mono text-base px-4 py-3 placeholder-zinc-600"
         />

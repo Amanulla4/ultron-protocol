@@ -60,7 +60,7 @@ export default function ChatScreen({ onBack }) {
     setLoading(true);
 
     try {
-      const history = messages.map((m) => ({
+      const history = messages.slice(-20).map((m) => ({
         role: m.role === "user" ? "user" : "assistant",
         content: m.role === "user" ? m.shown : m.full || m.shown,
       }));
@@ -109,7 +109,7 @@ export default function ChatScreen({ onBack }) {
       onResult: (transcript) => {
         setInput(transcript);
         setListening(false);
-        sendMessageWithText(transcript.trim());
+        sendMessageWithText(transcript.trim().slice(0, 1000));
       },
       onEnd: () => setListening(false),
       onError: () => setListening(false),
@@ -177,6 +177,7 @@ export default function ChatScreen({ onBack }) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+          maxLength={1000}
           placeholder="type or speak to Ultron..."
           className="flex-1 bg-zinc-950 border border-zinc-800 focus:border-cyan-500 outline-none text-zinc-200 font-mono text-base px-4 py-3 placeholder-zinc-600 min-w-0"
         />

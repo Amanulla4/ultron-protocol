@@ -101,6 +101,7 @@ export default function OriginMode({ onBack }) {
             onChange={(e) => setCurrent(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleNext()}
             placeholder={QUESTIONS[step].placeholder}
+            maxLength={200}
             autoFocus
             className="bg-zinc-950 border border-zinc-800 focus:border-cyan-500 outline-none text-zinc-200 font-mono text-base px-4 py-3 placeholder-zinc-600"
           />
