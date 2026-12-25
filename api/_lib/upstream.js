@@ -1,5 +1,5 @@
 const GROQ_TIMEOUT_MS = 12_000;
-const GEMINI_TIMEOUT_MS = 10_000;
+const GEMINI_TIMEOUT_MS = 25_000;
 const TAVILY_TIMEOUT_MS = 8_000;
 const FISH_TIMEOUT_MS = 20_000;
 
@@ -17,7 +17,7 @@ const GEMINI = {
 // key is not set. Groq limits each model separately, so its second model helps when the
 // first is busy. `extraTokens` leaves room for hidden reasoning.
 const MODELS = [
-  { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.8-flash", reasoning_effort: "low" } },
+  { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.8-flash", reasoning_effort: "minimal" } },
   {
     provider: GROQ,
     extraTokens: 1800,
