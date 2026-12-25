@@ -1,20 +1,24 @@
 import React from "react";
 import CardActions from "./CardActions";
 
+// Ultron's words stand on the page by themselves; only the user's sit in a bubble.
 export default function ChatBubble({ message }) {
   const { role, shown, typing } = message;
 
-  return (
-    <div className={`flex flex-col ${role === "user" ? "items-end" : "items-start"}`}>
-      <div
-        className={`max-w-[85%] sm:max-w-md px-4 py-3 font-mono text-sm leading-relaxed break-words ${
-          role === "user" ? "bg-zinc-800 text-zinc-100" : "bg-zinc-950 border border-cyan-900 text-cyan-400"
-        }`}
-      >
+  if (role === "user") {
+    return (
+      <p className="max-w-[80%] self-end rounded-[1.125rem] rounded-br-sm bg-panel px-4 py-3 leading-relaxed break-words text-silver">
         {shown}
-        {typing && <span className="animate-pulse">▍</span>}
-      </div>
-      {role === "ultron" && !typing && shown.length > 8 && <CardActions text={shown} kind="chat" compact />}
+      </p>
+    );
+  }
+  return (
+    <div>
+      <p className="font-display text-[1.375rem] leading-[1.4] break-words whitespace-pre-line text-bright sm:text-2xl sm:leading-[1.4]">
+        {shown}
+        {typing && <span className="ml-1 inline-block h-[1em] w-0.5 animate-pulse bg-ember align-[-0.15em]" />}
+      </p>
+      {!typing && shown.length > 8 && <CardActions text={shown} kind="chat" compact />}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { Send, RotateCcw, Volume2, VolumeX, Mic, MicOff, Trash2 } from "lucide-react";
+import { ArrowUp, Volume2, VolumeX, Mic, MicOff, Trash2 } from "lucide-react";
+import BackButton from "./BackButton";
 import ChatBubble from "./ChatBubble";
+import Waveform from "./Waveform";
 import { speakText, stopSpeaking } from "../utils/speak";
 import { playBlip, playGlitchBurst, playTick } from "../utils/sounds";
 import { createRecognizer } from "../utils/listen";
@@ -11,6 +13,8 @@ import ErrorNote from "./ErrorNote";
 // Same limits as api/_lib/validate.js
 const HISTORY_ITEMS = 20;
 const HISTORY_CHARS = 2000;
+
+const STARTERS = ["Aaj ka din bekaar tha", "Tum insaanon ke baare mein kya sochte ho?", "Weekend pe kya karu?"];
 
 export default function ChatScreen({ onBack }) {
   const [messages, setMessages] = useState(loadChat);
@@ -175,99 +179,105 @@ export default function ChatScreen({ onBack }) {
     setListening(true);
   }
 
-  return (
-    <div className="h-dvh w-full bg-black flex flex-col">
-      <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-900">
-        <button
-          onClick={() => {
-            playBlip();
-            onBack();
-          }}
-          className="-ml-2 p-2 text-zinc-500 hover:text-cyan-400 font-mono text-xs flex items-center gap-1"
-        >
-          <RotateCcw size={13} /> back
-        </button>
-        <div className="flex items-center gap-2">
-          <div className={`w-2 h-2 rounded-full bg-cyan-500 ${loading ? "animate-ping" : "animate-pulse"}`} />
-          <span className="text-cyan-400 font-mono text-xs tracking-widest">ULTRON</span>
-        </div>
-        <div className="flex items-center">
-          {messages.length > 0 && (
-            <button
-              onClick={clearChat}
-              className={`p-2 font-mono text-xs flex items-center gap-1 ${
-                confirmClear ? "text-red-400" : "text-zinc-500 hover:text-cyan-400"
-              }`}
-              title="Clear chat history"
-              aria-label={confirmClear ? "Tap again to clear chat history" : "Clear chat history"}
-            >
-              <Trash2 size={16} /> {confirmClear && "sure?"}
-            </button>
-          )}
-          <button
-            onClick={() => setVoiceOn((v) => !v)}
-            className="p-2 text-zinc-500 hover:text-cyan-400"
-            title={voiceOn ? "Mute Ultron" : "Unmute Ultron"}
-            aria-label={voiceOn ? "Mute Ultron" : "Unmute Ultron"}
-          >
-            {voiceOn ? <Volume2 size={16} /> : <VolumeX size={16} />}
-          </button>
-        </div>
-      </div>
+  const canSend = Boolean(input.trim());
 
-      <div ref={scrollRef} role="log" className="flex-1 min-h-0 overflow-y-auto px-4 py-6 flex flex-col gap-4">
-        {messages.length === 0 && (
-          <p className="text-zinc-600 font-mono text-sm text-center mt-10">connection open. say something.</p>
+  return (
+    <div className="lamplit flex h-dvh w-full flex-col">
+      <header className="mx-auto flex w-full max-w-2xl items-center gap-1 px-5 py-3">
+        <BackButton onBack={onBack} />
+        <h1 className="mr-auto font-display text-2xl text-bright">Ultron</h1>
+        <div className="mr-2">
+          <Waveform thinking={loading} />
+        </div>
+        {messages.length > 0 && (
+          <button
+            onClick={clearChat}
+            className={`flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full text-sm transition-colors ${
+              confirmClear ? "text-ember" : "text-mute hover:text-bright"
+            }`}
+            title="Chat mitao"
+            aria-label={confirmClear ? "Chat mitane ke liye dobara dabao" : "Chat mitao"}
+          >
+            <Trash2 size={18} /> {confirmClear && "Pakka?"}
+          </button>
         )}
-        {messages.map((m) => (
-          <ChatBubble key={m.id} message={m} />
-        ))}
-        {loading && messages[messages.length - 1]?.role === "user" && (
-          <div className="text-zinc-600 font-mono text-sm">ultron is deciding how to respond...</div>
-        )}
-        {error && !loading && (
-          <ErrorNote message={error} onRetry={messages.at(-1)?.role === "user" ? () => requestReply(messages) : null} />
-        )}
-        {listening && (
-          <div className="text-cyan-400 font-mono text-sm text-center animate-pulse">listening...</div>
-        )}
+        <button
+          onClick={() => setVoiceOn((v) => !v)}
+          className="-mr-2 grid size-11 place-items-center rounded-full text-mute transition-colors hover:text-bright"
+          title={voiceOn ? "Awaaz band karo" : "Awaaz chalu karo"}
+          aria-label={voiceOn ? "Awaaz band karo" : "Awaaz chalu karo"}
+        >
+          {voiceOn ? <Volume2 size={19} /> : <VolumeX size={19} />}
+        </button>
+      </header>
+
+      <div ref={scrollRef} role="log" className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex min-h-full max-w-2xl flex-col justify-end gap-6 px-6 py-6">
+          {messages.length === 0 && (
+            <div>
+              <p className="mb-6 font-display text-4xl leading-tight text-bright">Bolo, kya chal raha hai dimaag mein?</p>
+              {STARTERS.map((text) => (
+                <button
+                  key={text}
+                  onClick={() => sendMessageWithText(text)}
+                  className="block w-full border-t border-line py-4 text-left text-silver transition-colors hover:text-ember"
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
+          {messages.map((m) => (
+            <ChatBubble key={m.id} message={m} />
+          ))}
+          {loading && messages[messages.length - 1]?.role === "user" && (
+            <p className="animate-pulse font-display text-[1.375rem] text-mute italic">Soch raha hoon</p>
+          )}
+          {error && !loading && (
+            <ErrorNote message={error} onRetry={messages.at(-1)?.role === "user" ? () => requestReply(messages) : null} />
+          )}
+        </div>
       </div>
 
       {!micSupported && (
-        <p className="text-zinc-600 font-mono text-xs text-center pb-2">
-          Voice input not supported in this browser — try Chrome.
-        </p>
+        <p className="px-6 pb-2 text-center text-sm text-mute">Is browser mein mic nahi chalta. Chrome mein try karo.</p>
       )}
 
-      <div className="border-t border-zinc-900 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex gap-2">
-        <input
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-          maxLength={1000}
-          placeholder="talk to Ultron..."
-          aria-label="message to Ultron"
-          enterKeyHint="send"
-          className="flex-1 bg-zinc-950 border border-zinc-800 focus:border-cyan-500 outline-none text-zinc-200 font-mono text-base px-4 py-3 placeholder-zinc-600 min-w-0"
-        />
-        <button
-          onClick={toggleMic}
-          className={`px-4 flex items-center justify-center transition-colors ${
-            listening ? "bg-cyan-500 animate-pulse" : "bg-zinc-800 hover:bg-zinc-700"
-          }`}
-          title={listening ? "Stop listening" : "Speak to Ultron"}
-          aria-label={listening ? "Stop listening" : "Speak to Ultron"}
-        >
-          {listening ? <MicOff size={18} className="text-black" /> : <Mic size={18} className="text-zinc-300" />}
-        </button>
-        <button
-          onClick={sendMessage}
-          disabled={loading || !input.trim()}
-          aria-label="Send"
-          className="bg-cyan-500 hover:bg-cyan-400 disabled:bg-zinc-800 px-4 flex items-center justify-center transition-colors"
-        >
-          <Send size={18} className="text-black" />
-        </button>
+      <div className="mx-auto w-full max-w-2xl px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="flex items-center gap-2 rounded-full border border-line bg-panel p-1.5 pl-5 focus-within:border-ember">
+          <input
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+            maxLength={1000}
+            placeholder={listening ? "Sun raha hoon" : "Kuch bolo"}
+            aria-label="Ultron ko message"
+            enterKeyHint="send"
+            className="min-w-0 flex-1 bg-transparent py-2 text-base text-bright placeholder-mute outline-none"
+          />
+          {/* One round button: the mic while the box is empty, send once there is text. */}
+          {canSend && !listening ? (
+            <button
+              onClick={sendMessage}
+              disabled={loading}
+              aria-label="Bhejo"
+              className="grid size-12 shrink-0 place-items-center rounded-full bg-blood text-white transition-colors hover:bg-blood-hover disabled:bg-line disabled:text-mute"
+            >
+              <ArrowUp size={21} />
+            </button>
+          ) : (
+            <button
+              onClick={toggleMic}
+              title={listening ? "Sunna band karo" : "Bol kar batao"}
+              aria-label={listening ? "Sunna band karo" : "Bol kar batao"}
+              className={`grid size-12 shrink-0 place-items-center rounded-full transition-colors ${
+                listening ? "animate-pulse bg-bright text-ink" : "bg-blood text-white hover:bg-blood-hover"
+              }`}
+            >
+              {listening ? <MicOff size={20} /> : <Mic size={20} />}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -98,13 +98,47 @@ function loadParts(speech, { token, parts }) {
   return loading;
 }
 
+let analyser = null;
+
+// Everything he says passes through this on its way out, so the screen can draw it.
+function getAnalyser(ctx) {
+  if (!analyser) {
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 256;
+    analyser.connect(ctx.destination);
+  }
+  return analyser;
+}
+
+// Loudness of `count` slices of the current speech from 0 to 1, or null while silent. The
+// browser's own voice cannot be measured, so it gets an even movement instead.
+export function voiceLevels(count, time) {
+  if (playing) {
+    const wave = new Uint8Array(analyser.fftSize);
+    analyser.getByteTimeDomainData(wave);
+    const size = Math.floor(wave.length / count);
+    return Array.from({ length: count }, (_, i) => {
+      const peak = Math.max(...wave.slice(i * size, (i + 1) * size).map((v) => Math.abs(v - 128)));
+      return Math.min(1, peak / 70);
+    });
+  }
+  if (window.speechSynthesis?.speaking) {
+    return Array.from({ length: count }, (_, i) => 0.35 + 0.3 * Math.sin(time / 90 + i * 1.7));
+  }
+  return null;
+}
+
 // Plays through the AudioContext the click sounds already unlocked, because phones block
 // a new <audio> element that starts after a network request.
 function playBuffer(audio) {
   const ctx = getCtx();
   return new Promise((resolve) => {
-    playing = createUltronVoice(ctx, audio);
-    playing.onended = resolve;
+    playing = createUltronVoice(ctx, audio, getAnalyser(ctx));
+    const source = playing;
+    source.onended = () => {
+      if (playing === source) playing = null;
+      resolve();
+    };
     playing.start();
   });
 }

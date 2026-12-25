@@ -3,8 +3,8 @@ import { Download, Share2, Volume2 } from "lucide-react";
 import { downloadCard, shareCard } from "../utils/generateCard";
 import { speakText } from "../utils/speak";
 
-const NOTES = { copied: "text aur link copy ho gaya" };
-const FAILED = "card nahi ban paya, dobara try karo";
+const NOTES = { copied: "Text aur link copy ho gaya" };
+const FAILED = "Card nahi ban paya, dobara try karo";
 
 export default function CardActions({ text, answer, kind, compact = false }) {
   const [busy, setBusy] = useState(false);
@@ -28,27 +28,27 @@ export default function CardActions({ text, answer, kind, compact = false }) {
     }
   }
 
-  const style = `flex items-center gap-2 py-2 font-mono disabled:opacity-50 ${
-    compact ? "text-xs text-zinc-500 hover:text-cyan-400" : "text-sm text-cyan-400 hover:text-cyan-300"
+  const style = `flex min-h-11 items-center gap-2 transition-colors hover:text-bright disabled:opacity-50 ${
+    compact ? "text-sm text-mute" : "text-silver"
   }`;
-  const icon = compact ? 12 : 16;
+  const icon = compact ? 14 : 17;
 
   return (
-    <div className={compact ? "" : "mt-3"}>
+    <div className={compact ? "" : "mt-5"}>
       <div className="flex flex-wrap items-center gap-x-5">
         <button onClick={() => run(shareCard)} disabled={busy} className={style}>
-          <Share2 size={icon} /> share
+          <Share2 size={icon} /> Share
         </button>
         <button onClick={() => run(downloadCard)} disabled={busy} className={style}>
-          <Download size={icon} /> {compact ? "save card" : `download ${kind} card`}
+          <Download size={icon} /> Card save karo
         </button>
         {!compact && (
-          <button onClick={() => speakText(answer)} className={`${style} !text-zinc-500 hover:!text-cyan-400`}>
-            <Volume2 size={icon} /> replay
+          <button onClick={() => speakText(answer)} className={style}>
+            <Volume2 size={icon} /> Phir se suno
           </button>
         )}
       </div>
-      <p role="status" className="font-mono text-xs text-zinc-500">
+      <p role="status" className="text-sm text-mute">
         {note}
       </p>
     </div>

@@ -1,51 +1,42 @@
 @import "tailwindcss";
 
 @theme {
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --font-sans: "Space Grotesk", ui-sans-serif, sans-serif;
-}
+  --font-display: "Bodoni Moda", "Noto Serif Devanagari", Georgia, serif;
+  --font-sans: "Hanken Grotesk", "Noto Sans Devanagari", ui-sans-serif, sans-serif;
 
-@keyframes scanline {
-  0% {
-    transform: translateY(-100%);
-  }
-  100% {
-    transform: translateY(100vh);
-  }
-}
-
-@keyframes core-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.5;
-  }
-  50% {
-    transform: scale(1.12);
-    opacity: 0.15;
-  }
-}
-
-@keyframes orbit-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes orbit-spin-reverse {
-  from {
-    transform: rotate(360deg);
-  }
-  to {
-    transform: rotate(0deg);
-  }
+  --color-ink: #15171a;
+  --color-panel: #22262a;
+  --color-line: #343940;
+  --color-mute: #9aa1a8;
+  --color-silver: #d9dcdf;
+  --color-bright: #f1f2f3;
+  --color-blood: #a8202b;
+  --color-blood-hover: #bf2a36;
+  --color-ember: #e25a64;
 }
 
 html {
-  background: #000;
+  background: var(--color-ink);
+  color: var(--color-silver);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+/* Text fields show focus on their border instead. */
+:focus-visible:not(input, textarea) {
+  outline: 2px solid var(--color-ember);
+  outline-offset: 3px;
+}
+
+/* One soft light from the upper right, like a lamp in a dark room. */
+@utility lamplit {
+  background: radial-gradient(420px 320px at 78% 0, #3a4046, transparent 72%) no-repeat var(--color-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

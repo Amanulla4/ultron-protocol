@@ -1,11 +1,16 @@
 const SITE = "ultron-protocol.vercel.app";
 const SIZE = 1080;
+const EDGE = 90;
+const DISPLAY = '"Bodoni Moda", Georgia, serif';
+const SANS = '"Hanken Grotesk", sans-serif';
+
+const WAVE = [10, 24, 14, 40, 56, 30, 64, 36, 50, 20, 32, 12];
 
 const KINDS = {
-  chat: { label: "ULTRON PROTOCOL", path: "/chat" },
-  roast: { label: "ROASTED BY ULTRON", path: "/roast" },
-  predict: { label: "ULTRON PREDICTS", path: "/predict" },
-  origin: { label: "VILLAIN ORIGIN", path: "/origin" },
+  chat: { label: "Ultron ne kaha", path: "/chat" },
+  roast: { label: "Ultron ka roast", path: "/roast" },
+  predict: { label: "Ultron ki bhavishyavaani", path: "/predict" },
+  origin: { label: "Mera villain origin", path: "/origin" },
 };
 
 function wrap(ctx, text, maxWidth) {
@@ -35,13 +40,13 @@ function wrap(ctx, text, maxWidth) {
 
 // Largest font size at which the whole text fits between the header and the footer.
 function fitText(ctx, text, maxWidth, maxHeight) {
-  for (let size = 46; ; size -= 2) {
-    ctx.font = `500 ${size}px "JetBrains Mono", monospace`;
+  for (let size = 60; ; size -= 2) {
+    ctx.font = `500 ${size}px ${DISPLAY}`;
     const lines = wrap(ctx, text, maxWidth);
     const lineHeight = Math.round(size * 1.35);
     const maxLines = Math.floor(maxHeight / lineHeight);
     if (lines.length <= maxLines) return { lines, lineHeight };
-    if (size <= 20) {
+    if (size <= 24) {
       const cut = lines.slice(0, maxLines);
       cut[maxLines - 1] = `${cut[maxLines - 1].slice(0, -1)}…`;
       return { lines: cut, lineHeight };
@@ -49,10 +54,13 @@ function fitText(ctx, text, maxWidth, maxHeight) {
   }
 }
 
+const loadFont = (family) =>
+  document.fonts.load(family.startsWith("italic") ? family.replace("italic", "italic 500 40px") : `500 40px ${family}`);
+
 async function createCard(text, kind) {
-  // Canvas does not wait for web fonts by itself. Falls back to monospace if they fail.
+  // Canvas does not wait for web fonts by itself. Falls back to system fonts if they fail.
   await Promise.race([
-    Promise.all(["500", "600"].map((w) => document.fonts.load(`${w} 40px "JetBrains Mono"`))).catch(() => {}),
+    Promise.all([DISPLAY, `italic ${DISPLAY}`, SANS].map(loadFont)).catch(() => {}),
     new Promise((resolve) => setTimeout(resolve, 1500)),
   ]);
 
@@ -60,48 +68,37 @@ async function createCard(text, kind) {
   canvas.width = SIZE;
   canvas.height = SIZE;
   const ctx = canvas.getContext("2d");
-  const mid = SIZE / 2;
 
-  ctx.fillStyle = "#000000";
+  ctx.fillStyle = "#15171a";
+  ctx.fillRect(0, 0, SIZE, SIZE);
+  const lamp = ctx.createRadialGradient(SIZE * 0.8, 0, 0, SIZE * 0.8, 0, 640);
+  lamp.addColorStop(0, "#3a4046");
+  lamp.addColorStop(1, "rgba(58,64,70,0)");
+  ctx.fillStyle = lamp;
   ctx.fillRect(0, 0, SIZE, SIZE);
 
-  const grad = ctx.createRadialGradient(mid, 190, 20, mid, 190, 260);
-  grad.addColorStop(0, "rgba(6,182,212,0.55)");
-  grad.addColorStop(1, "rgba(6,182,212,0)");
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, SIZE, 480);
+  ctx.fillStyle = "#e25a64";
+  ctx.font = `italic 500 42px ${DISPLAY}`;
+  ctx.fillText(KINDS[kind].label, EDGE, 140);
+  WAVE.forEach((height, i) => ctx.fillRect(SIZE - EDGE - (WAVE.length - i) * 14 + 7, 126 - height / 2, 7, height));
 
-  ctx.strokeStyle = "#06b6d4";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(40, 40, SIZE - 80, SIZE - 80);
-
-  for (const [radius, color] of [[46, "#06b6d4"], [20, "#000000"]]) {
-    ctx.beginPath();
-    ctx.arc(mid, 190, radius, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-  }
-
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#a1a1aa";
-  ctx.font = '600 28px "JetBrains Mono", monospace';
-  ctx.fillText(KINDS[kind].label, mid, 300);
-
-  const top = 350;
-  const bottom = SIZE - 170;
-  const { lines, lineHeight } = fitText(ctx, text.trim(), SIZE - 180, bottom - top);
-  ctx.fillStyle = "#f4f4f5";
+  const top = 220;
+  const bottom = SIZE - 200;
+  const { lines, lineHeight } = fitText(ctx, text.trim(), SIZE - EDGE * 2, bottom - top);
+  ctx.fillStyle = "#f1f2f3";
   ctx.textBaseline = "middle";
   const firstY = (top + bottom) / 2 - ((lines.length - 1) * lineHeight) / 2;
-  lines.forEach((l, i) => ctx.fillText(l, mid, firstY + i * lineHeight));
+  lines.forEach((l, i) => ctx.fillText(l, EDGE, firstY + i * lineHeight));
 
   ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "#a1a1aa";
-  ctx.font = '500 26px "JetBrains Mono", monospace';
-  ctx.fillText("talk to ultron yourself", mid, SIZE - 105);
-  ctx.fillStyle = "#06b6d4";
-  ctx.font = '600 26px "JetBrains Mono", monospace';
-  ctx.fillText(SITE, mid, SIZE - 68);
+  ctx.fillStyle = "#343940";
+  ctx.fillRect(EDGE, SIZE - 150, SIZE - EDGE * 2, 2);
+  ctx.font = `500 28px ${SANS}`;
+  ctx.fillStyle = "#9aa1a8";
+  ctx.fillText("Tum bhi baat karo", EDGE, SIZE - 92);
+  ctx.fillStyle = "#f1f2f3";
+  ctx.textAlign = "right";
+  ctx.fillText(SITE, SIZE - EDGE, SIZE - 92);
 
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw new Error("card could not be created");
