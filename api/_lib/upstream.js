@@ -5,11 +5,11 @@ const FISH_TIMEOUT_MS = 20_000;
 // "Kabir 2": deep, dry Indian male voice, marked Licensed on fish.audio.
 const DEFAULT_VOICE = "415d226c2e25440fbd46918a0db4e96c";
 
-// Groq limits each model separately, so when the first is busy or unavailable the second
-// can still answer.
+// Qwen understands and writes Hindi better, and thinking first keeps its lines sensible.
+// Groq limits each model separately, so when it is busy or unavailable the second answers.
 const MODELS = [
-  { model: "openai/gpt-oss-120b", reasoning_effort: "medium", include_reasoning: false },
-  { model: "qwen/qwen3.8-27b", reasoning_effort: "none" },
+  { model: "qwen/qwen3.8-27b", reasoning_effort: "default", reasoning_format: "hidden", extraTokens: 1800 },
+  { model: "openai/gpt-oss-120b", reasoning_effort: "medium", include_reasoning: false, extraTokens: 0 },
 ];
 
 // `code` is what the browser receives; `reason` is a short upstream error code, safe to log.
@@ -55,12 +55,12 @@ export async function callGroq(messages, options) {
   }
 }
 
-async function requestGroq(model, messages, { tools, maxTokens = 1200 } = {}) {
+async function requestGroq({ extraTokens, ...model }, messages, { tools, maxTokens = 1200 } = {}) {
   if (!process.env.GROQ_API_KEY) throw new UpstreamError("config", "missing_groq_key");
 
   const body = {
     ...model,
-    max_completion_tokens: maxTokens,
+    max_completion_tokens: maxTokens + extraTokens,
     temperature: 0.7,
     messages,
   };
