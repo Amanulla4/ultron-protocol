@@ -150,6 +150,8 @@ export default async function handler(req, res) {
     const { text, speech } = await generateReply(input, stats);
     const token = createVoiceToken(speech);
     const voice = token ? { token, parts: splitSpeech(speech).length } : null;
+    // Lets a deploy be checked without opening the logs.
+    res.setHeader("X-Ultron-Model", [stats.model, stats.fallback_reason].filter(Boolean).join("; ") || "unknown");
     return finish(200, { text, speech, voice });
   } catch (err) {
     const known = err instanceof UpstreamError;
