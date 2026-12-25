@@ -17,7 +17,7 @@ const GEMINI = {
 // key is not set. Groq limits each model separately, so its second model helps when the
 // first is busy. `extraTokens` leaves room for hidden reasoning.
 const MODELS = [
-  { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.8-flash", reasoning_effort: "minimal" } },
+  { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.6-flash", reasoning_effort: "low" } },
   {
     provider: GROQ,
     extraTokens: 1800,
