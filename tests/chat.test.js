@@ -4,6 +4,7 @@ import handler from "../api/chat.js";
 import { resetRateLimit } from "../api/_lib/rateLimit.js";
 
 const GROQ = "https://api.groq.com/openai/v1/chat/completions";
+const GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const TAVILY = "https://api.tavily.com/search";
 const realFetch = globalThis.fetch;
 const realConsole = { log: console.log, error: console.error };
@@ -29,8 +30,8 @@ const toolCall = (args = '{"query":"ipl score"}', name = "web_search") =>
   reply({ role: "assistant", content: null, tool_calls: [{ id: "t1", type: "function", function: { name, arguments: args } }] });
 
 // Queued replies are served in order, one queue per upstream.
-function mockFetch({ groq = [], tavily = [] }) {
-  replies = { [GROQ]: [...groq], [TAVILY]: [...tavily] };
+function mockFetch({ groq = [], tavily = [], gemini = [] }) {
+  replies = { [GROQ]: [...groq], [GEMINI]: [...gemini], [TAVILY]: [...tavily] };
 }
 
 beforeEach(() => {
@@ -38,6 +39,7 @@ beforeEach(() => {
   logs = [];
   console.log = console.error = (...args) => logs.push(args.join(" "));
   resetRateLimit();
+  delete process.env.GEMINI_API_KEY;
   process.env.GROQ_API_KEY = "test-groq";
   process.env.TAVILY_API_KEY = "test-tavily";
   mockFetch({ groq: [answer("Evolution.")] });
@@ -248,7 +250,7 @@ describe("logs", () => {
       event: "chat",
       status: 200,
       mode: "chat",
-      groq_calls: 2,
+      model_calls: 2,
       searches: 1,
       prompt_tokens: 20,
       completion_tokens: 10,
@@ -272,5 +274,38 @@ describe("logs", () => {
     assert.equal(logs.length, 5);
     assert.doesNotMatch(logs.join("\n"), /SECRETTEXT|1\.1\.1\.1/);
     assert.deepEqual(logs.map((l) => JSON.parse(l).status), [200, 200, 200, 502, 400]);
+  });
+});
+
+describe("Gemini", () => {
+  beforeEach(() => (process.env.GEMINI_API_KEY = "test-gemini"));
+
+  it("answers first when its key is set", async () => {
+    mockFetch({ gemini: [answer("Namaste.")] });
+    assert.equal((await send({ mode: "chat", message: "hi" })).body.text, "Namaste.");
+    assert.equal(groqCalls().length, 0);
+  });
+
+  for (const [label, problem] of [["busy", failure(429, 429)], ["refusing", failure(400, 400)], ["too slow", timeout()]]) {
+    it(`hands over to Groq when it is ${label}`, async () => {
+      mockFetch({ gemini: [problem], groq: [answer("Groq here.")] });
+      assert.equal((await send({ mode: "chat", message: "hi" })).body.text, "Groq here.");
+      assert.ok(JSON.parse(logs[0]).fallback_reason);
+    });
+  }
+
+  it("gets its tool call back unchanged and no tools, while Groq gets only known fields", async () => {
+    const search = toolCall();
+    const extra_content = { google: { thought_signature: "sig" } };
+    search.body.choices[0].message.tool_calls[0].extra_content = extra_content;
+    mockFetch({ gemini: [search, failure(503, 503)], tavily: [searchHit], groq: [answer("CSK.")] });
+    assert.equal((await send({ mode: "chat", message: "ipl?" })).body.text, "CSK.");
+
+    const second = calls.filter((c) => c.url === GEMINI)[1].body;
+    const sent = (body) => body.messages.find((m) => m.tool_calls).tool_calls[0];
+    assert.equal(second.tools, undefined);
+    assert.deepEqual(sent(second).extra_content, extra_content);
+    assert.equal(sent(groqCalls()[0].body).extra_content, undefined);
+    assert.equal(groqCalls()[0].body.tools, undefined);
   });
 });

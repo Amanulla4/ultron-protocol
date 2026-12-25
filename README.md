@@ -18,7 +18,8 @@ visitor's browser, and the delete button in the chat header clears it.
 
 - React 19, Vite and Tailwind CSS 4
 - One Vercel serverless function, `api/chat.js`
-- [Groq](https://console.groq.com/docs/models) running `qwen/qwen3.8-27b`, with `openai/gpt-oss-120b` as the backup
+- [Gemini](https://ai.google.dev/gemini-api/docs) running `gemini-3.8-flash` when `GEMINI_API_KEY` is set. On its free tier, Google may use the messages to improve its products
+- [Groq](https://console.groq.com/docs/models) running `qwen/qwen3.8-27b`, then `openai/gpt-oss-120b`, when Gemini is not set up or fails
 - [Tavily](https://tavily.com) for web search in chat mode
 - [Fish Audio](https://docs.fish.audio) `s3-pro-free` for the voice, optional. It is free under fair-use
   limits and meant for testing, so the app falls back to the browser's voice when it fails
@@ -43,7 +44,7 @@ npx vercel dev               # frontend and /api/chat together
 
 ## Deploy
 
-Import the repository in Vercel and set `GROQ_API_KEY`, `TAVILY_API_KEY` and optionally `FISH_API_KEY` and `FISH_VOICE_ID` under
+Import the repository in Vercel and set `GROQ_API_KEY`, `TAVILY_API_KEY` and optionally `GEMINI_API_KEY`, `FISH_API_KEY` and `FISH_VOICE_ID` under
 **Settings → Environment Variables**. With the repository connected under
 **Settings → Git**, each push to `main` deploys. `vercel.json` makes the mode URLs
 work on refresh, so a new page needs an entry there and in `src/utils/useRoute.js`.
@@ -91,7 +92,7 @@ Hindi voice, and `voice` is `{ token, parts }`, which lets
 Each request that reaches the handler writes one JSON line, visible under **Logs** in Vercel:
 
 ```json
-{"event":"chat","status":200,"latency_ms":1840,"mode":"chat","groq_calls":2,"searches":1,"prompt_tokens":1510,"completion_tokens":96,"total_tokens":1606}
+{"event":"chat","status":200,"latency_ms":1840,"mode":"chat","model_calls":2,"searches":1,"prompt_tokens":1510,"completion_tokens":96,"total_tokens":1606}
 ```
 
 Failures add `error` and `reason`. Message text, names, search queries and IP addresses

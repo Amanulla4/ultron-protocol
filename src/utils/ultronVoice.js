@@ -1,5 +1,4 @@
-// Turns an ordinary voice into a machine one: lower and slower, with a metallic ring and
-// some weight. `ctx` can be a live or an offline AudioContext. Returns the source to start.
+// Ultron in human form: a deep, unhurried voice with only a trace of the machine in it. `ctx` can be a live or an offline AudioContext. Returns the source to start.
 export function createUltronVoice(ctx, buffer) {
   const source = ctx.createBufferSource();
   source.buffer = buffer;
@@ -14,12 +13,12 @@ export function createUltronVoice(ctx, buffer) {
 
   layer(0.9);
 
-  // Very short echoes feeding back on themselves sound like a metal shell.
-  for (const [time, level] of [[0.009, 0.2], [0.017, 0.12]]) {
+  // Very short echoes feeding back on themselves hint at a metal shell.
+  for (const [time, level] of [[0.009, 0.07], [0.017, 0.04]]) {
     const delay = ctx.createDelay(0.1);
     delay.delayTime.value = time;
     const feedback = ctx.createGain();
-    feedback.gain.value = 0.3;
+    feedback.gain.value = 0.2;
     delay.connect(feedback).connect(delay);
     layer(level, delay);
   }
@@ -31,7 +30,7 @@ export function createUltronVoice(ctx, buffer) {
   oscillator.frequency.value = 55;
   oscillator.connect(ring.gain);
   oscillator.start();
-  layer(0.12, ring);
+  layer(0.03, ring);
 
   const bass = ctx.createBiquadFilter();
   bass.type = "lowshelf";

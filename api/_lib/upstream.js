@@ -1,15 +1,33 @@
 const GROQ_TIMEOUT_MS = 12_000;
+const GEMINI_TIMEOUT_MS = 10_000;
 const TAVILY_TIMEOUT_MS = 8_000;
 const FISH_TIMEOUT_MS = 20_000;
 
 // "Kabir 2": deep, dry Indian male voice, marked Licensed on fish.audio.
 const DEFAULT_VOICE = "415d226c2e25440fbd46918a0db4e96c";
 
-// Qwen understands and writes Hindi better, and thinking first keeps its lines sensible.
-// Groq limits each model separately, so when it is busy or unavailable the second answers.
+const GROQ = { url: "https://api.groq.com/openai/v1/chat/completions", key: "GROQ_API_KEY", timeoutMs: GROQ_TIMEOUT_MS };
+const GEMINI = {
+  url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+  key: "GEMINI_API_KEY",
+  timeoutMs: GEMINI_TIMEOUT_MS,
+};
+
+// Tried in order. Gemini is the smartest and the best at Hinglish, and is skipped when its
+// key is not set. Groq limits each model separately, so its second model helps when the
+// first is busy. `extraTokens` leaves room for hidden reasoning.
 const MODELS = [
-  { model: "qwen/qwen3.8-27b", reasoning_effort: "default", reasoning_format: "hidden", extraTokens: 1800 },
-  { model: "openai/gpt-oss-120b", reasoning_effort: "medium", include_reasoning: false, extraTokens: 0 },
+  { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.8-flash", reasoning_effort: "low" } },
+  {
+    provider: GROQ,
+    extraTokens: 1800,
+    params: { model: "qwen/qwen3.8-27b", reasoning_effort: "default", reasoning_format: "hidden", temperature: 0.7 },
+  },
+  {
+    provider: GROQ,
+    extraTokens: 0,
+    params: { model: "openai/gpt-oss-120b", reasoning_effort: "medium", include_reasoning: false, temperature: 0.7 },
+  },
 ];
 
 // `code` is what the browser receives; `reason` is a short upstream error code, safe to log.
@@ -41,41 +59,52 @@ async function post(url, { headers, body, timeoutMs, read = (res) => res.json() 
   }
 }
 
-// Reasoning models spend part of max_completion_tokens on hidden reasoning, so high
-// effort can use up the budget before any visible text is written. 1200 leaves room for the
-// reply and its spoken version.
-export async function callGroq(messages, options) {
-  try {
-    return await requestGroq(MODELS[0], messages, options);
-  } catch (err) {
-    // A timeout is not retried here, to stay within the browser's own time limit.
-    const canSwitch = err.code === "busy" || (err.code === "upstream" && err.reason !== "tool_use_failed");
-    if (!canSwitch) throw err;
-    return requestGroq(MODELS[1], messages, options);
+// `onFallback` receives the short reason each time a model is given up on.
+export async function callModel(messages, { onFallback, ...options } = {}) {
+  const models = MODELS.filter(({ provider }) => provider !== GEMINI || process.env.GEMINI_API_KEY);
+  for (const [i, model] of models.entries()) {
+    try {
+      return await requestModel(model, messages, options);
+    } catch (err) {
+      // A Groq timeout is not retried, to stay within the browser's own time limit.
+      const canSwitch =
+        model.provider === GEMINI ||
+        err.code === "busy" ||
+        (err.code === "upstream" && err.reason !== "tool_use_failed");
+      if (!canSwitch || i === models.length - 1) throw err;
+      onFallback?.(err.reason);
+    }
   }
 }
 
-async function requestGroq({ extraTokens, ...model }, messages, { tools, maxTokens = 1200 } = {}) {
-  if (!process.env.GROQ_API_KEY) throw new UpstreamError("config", "missing_groq_key");
+// Gemini needs the `extra_content` it attached to its tool calls sent back to it. Other
+// providers do not know that field.
+const withoutExtras = (message) =>
+  message.tool_calls
+    ? { ...message, tool_calls: message.tool_calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })) }
+    : message;
+
+async function requestModel({ provider, params, extraTokens }, messages, { tools, maxTokens = 1200 } = {}) {
+  const key = process.env[provider.key];
+  if (!key) throw new UpstreamError("config", "missing_groq_key");
 
   const body = {
-    ...model,
+    ...params,
     max_completion_tokens: maxTokens + extraTokens,
-    temperature: 0.7,
-    messages,
+    messages: provider === GEMINI ? messages : messages.map(withoutExtras),
   };
   if (tools) {
     body.tools = tools;
     body.tool_choice = "auto";
   }
 
-  const { ok, status, data } = await post("https://api.groq.com/openai/v1/chat/completions", {
-    headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
+  const { ok, status, data } = await post(provider.url, {
+    headers: { Authorization: `Bearer ${key}` },
     body,
-    timeoutMs: GROQ_TIMEOUT_MS,
+    timeoutMs: provider.timeoutMs,
   });
   if (!ok) {
-    // Groq error bodies can quote the prompt, so only the short code is kept.
+    // Error bodies can quote the prompt, so only the short code is kept.
     const reason = data?.error?.code || `http_${status}`;
     throw new UpstreamError(status === 429 ? "busy" : "upstream", String(reason));
   }

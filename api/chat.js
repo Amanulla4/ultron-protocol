@@ -1,6 +1,6 @@
 import dotenv from "dotenv";
 import { BadRequest, validateBody } from "./_lib/validate.js";
-import { UpstreamError, callGroq, tavilySearch } from "./_lib/upstream.js";
+import { UpstreamError, callModel, tavilySearch } from "./_lib/upstream.js";
 import { buildMessages, parseReply } from "./_lib/prompts.js";
 import { createVoiceToken } from "./_lib/voiceToken.js";
 import { splitSpeech } from "./_lib/splitSpeech.js";
@@ -56,9 +56,9 @@ function readReply(data) {
 const isToolFailure = (err) => err instanceof UpstreamError && err.reason === "tool_use_failed";
 
 // Records token use and call count for the log line. `stats` never holds any text.
-async function trackedGroq(stats, messages, options) {
-  stats.groq_calls++;
-  const data = await callGroq(messages, options);
+async function trackedCall(stats, messages, options) {
+  stats.model_calls++;
+  const data = await callModel(messages, { ...options, onFallback: (reason) => (stats.fallback_reason = reason) });
   if (data.model) stats.model = data.model;
   stats.prompt_tokens += data.usage?.prompt_tokens || 0;
   stats.completion_tokens += data.usage?.completion_tokens || 0;
@@ -72,7 +72,7 @@ async function generateReply(input, stats) {
   let result = { text: "", speech: null };
 
   try {
-    const first = await trackedGroq(stats, messages, { tools: input.mode === "chat" ? tools : undefined });
+    const first = await trackedCall(stats, messages, { tools: input.mode === "chat" ? tools : undefined });
     const reply = first.choices?.[0]?.message;
 
     if (reply?.tool_calls?.length) {
@@ -81,7 +81,7 @@ async function generateReply(input, stats) {
 
       // Second call: no tools included at all, so the model
       // structurally cannot attempt another tool call here.
-      const second = await trackedGroq(stats, [
+      const second = await trackedCall(stats, [
         ...messages,
         { role: "assistant", content: reply.content || "", tool_calls: reply.tool_calls },
         ...reply.tool_calls.map((call, i) => ({ role: "tool", tool_call_id: call.id, content: results[i] })),
@@ -99,7 +99,7 @@ async function generateReply(input, stats) {
   const plain = searchResults
     ? [...messages, { role: "system", content: `Live search results, for reference only:\n${searchResults}` }]
     : messages;
-  result = readReply(await trackedGroq(stats, plain, { maxTokens: 2000 }));
+  result = readReply(await trackedCall(stats, plain, { maxTokens: 2000 }));
   if (!result.text) throw new UpstreamError("empty", "empty_reply");
   return result;
 }
@@ -108,7 +108,7 @@ export default async function handler(req, res) {
   const startedAt = Date.now();
   const stats = {
     mode: null,
-    groq_calls: 0,
+    model_calls: 0,
     searches: 0,
     prompt_tokens: 0,
     completion_tokens: 0,
