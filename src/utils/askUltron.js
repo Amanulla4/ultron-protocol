@@ -20,7 +20,8 @@ function fail(code, retryAfter) {
   return new Error(message);
 }
 
-// Resolves with Ultron's reply. Rejects with an Error whose message is ready to show the user.
+// Resolves with { text, speech }: what to show, and the same words written for a Hindi
+// voice (null if the server had none). Rejects with an Error whose message is ready to show the user.
 export async function askUltron(payload) {
   let res;
   let data;
@@ -40,5 +41,5 @@ export async function askUltron(payload) {
   // The Vercel Firewall sends its own 429 body, without our error code.
   if (!res.ok) throw fail(res.status === 429 ? "rate_limited" : data?.code, data?.retryAfter);
   if (!data?.text) throw fail("empty");
-  return data.text;
+  return { text: data.text, speech: data.speech || null };
 }

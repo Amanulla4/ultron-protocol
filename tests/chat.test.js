@@ -103,9 +103,9 @@ describe("validation", () => {
     const res = await send({ mode: "chat", message: "hi", history });
     assert.equal(res.statusCode, 200);
     const { messages } = groqCalls()[0].body;
-    assert.equal(messages.length, 22);
+    assert.equal(messages.length, 23);
     assert.deepEqual(messages[1], { role: "user", content: "m10" });
-    assert.equal(messages.filter((m) => m.role === "system").length, 1);
+    assert.deepEqual([messages[0].role, messages.at(-2).content, messages.at(-1).role], ["system", "hi", "system"]);
   });
 });
 
@@ -134,7 +134,7 @@ describe("replies", () => {
     for (const body of bodies) {
       mockFetch({ groq: [answer("Evolution.")] });
       const res = await send(body);
-      assert.deepEqual([res.statusCode, res.body], [200, { text: "Evolution." }]);
+      assert.deepEqual([res.statusCode, res.body], [200, { text: "Evolution.", speech: null }]);
       assert.equal("tools" in calls.at(-1).body, body.mode === "chat");
     }
   });
@@ -172,6 +172,22 @@ describe("replies", () => {
     const { messages } = groqCalls()[2].body;
     assert.match(messages.at(-1).content, /CSK won/);
     assert.equal(messages.some((m) => m.role === "tool"), false);
+  });
+});
+
+describe("spoken version", () => {
+  const raw = "Arre, kya hua?\n[[VOICE]]\nअरे, क्या हुआ?";
+
+  it("is split from the shown text", async () => {
+    mockFetch({ groq: [answer(raw)] });
+    const res = await send({ mode: "chat", message: "hi" });
+    assert.deepEqual(res.body, { text: "Arre, kya hua?", speech: "अरे, क्या हुआ?" });
+  });
+
+  it("is dropped when the output was cut off", async () => {
+    mockFetch({ groq: [answer(raw, "length")] });
+    const res = await send({ mode: "chat", message: "hi" });
+    assert.deepEqual(res.body, { text: "Arre, kya hua?", speech: null });
   });
 });
 

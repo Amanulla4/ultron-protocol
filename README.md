@@ -70,7 +70,8 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 Only the last 20 history items are used. Each `role` must be `user` or `assistant`, and
 each `content` can have up to 2000 characters.
 
-Success returns `{ "text": "..." }`. Errors return `{ "error": "...", "code": "..." }`:
+Success returns `{ "text": "...", "speech": "..." }`. `speech` is the same reply written for a
+Hindi text-to-speech voice, or `null`. Errors return `{ "error": "...", "code": "..." }`:
 
 | Status | `code` | Meaning |
 | --- | --- | --- |

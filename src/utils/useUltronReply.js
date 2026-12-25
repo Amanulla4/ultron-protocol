@@ -6,6 +6,7 @@ import { playGlitchBurst } from "./sounds";
 // One-shot request used by the Roast, Predict and Origin screens.
 export function useUltronReply() {
   const [reply, setReply] = useState(null);
+  const [speech, setSpeech] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   // Bumped on every new request, reset and unmount, so late answers are ignored.
@@ -26,11 +27,12 @@ export function useUltronReply() {
     setError(null);
     setLoading(true);
     try {
-      const text = await askUltron(payload);
+      const { text, speech } = await askUltron(payload);
       if (request !== requestRef.current) return;
       setReply(text);
+      setSpeech(speech);
       playGlitchBurst();
-      speakText(text);
+      speakText(text, speech);
     } catch (err) {
       if (request === requestRef.current) setError(err.message);
     } finally {
@@ -46,5 +48,5 @@ export function useUltronReply() {
     setLoading(false);
   }, []);
 
-  return { reply, error, loading, ask, reset };
+  return { reply, speech, error, loading, ask, reset };
 }

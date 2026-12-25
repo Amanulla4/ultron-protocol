@@ -31,8 +31,9 @@ async function postJson(url, { headers, body, timeoutMs }) {
 }
 
 // openai/gpt-oss-120b spends part of max_completion_tokens on hidden reasoning, so high
-// effort can use up a 600 token budget before any visible text is written.
-export async function callGroq(messages, { tools, maxTokens = 600 } = {}) {
+// effort can use up the budget before any visible text is written. 900 leaves room for the
+// reply and its spoken version.
+export async function callGroq(messages, { tools, maxTokens = 900 } = {}) {
   if (!process.env.GROQ_API_KEY) throw new UpstreamError("config", "missing_groq_key");
 
   const body = {
@@ -40,6 +41,7 @@ export async function callGroq(messages, { tools, maxTokens = 600 } = {}) {
     max_completion_tokens: maxTokens,
     reasoning_effort: "low",
     include_reasoning: false,
+    temperature: 0.8,
     messages,
   };
   if (tools) {
