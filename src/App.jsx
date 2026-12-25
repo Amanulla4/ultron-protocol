@@ -1,24 +1,26 @@
-import React, { useState } from "react";
+import React from "react";
 import Landing from "./components/Landing";
 import ChatScreen from "./components/ChatScreen";
 import RoastMode from "./components/RoastMode";
 import PredictMode from "./components/PredictMode";
 import OriginMode from "./components/OriginMode";
+import { useRoute } from "./utils/useRoute";
 
 export default function App() {
-  const [screen, setScreen] = useState("landing"); // landing | chat | roast | predict | origin
+  const [path, navigate] = useRoute();
+  const goHome = () => navigate("/");
 
-  if (screen === "chat") return <ChatScreen onBack={() => setScreen("landing")} />;
-  if (screen === "roast") return <RoastMode onBack={() => setScreen("landing")} />;
-  if (screen === "predict") return <PredictMode onBack={() => setScreen("landing")} />;
-  if (screen === "origin") return <OriginMode onBack={() => setScreen("landing")} />;
+  if (path === "/chat") return <ChatScreen onBack={goHome} />;
+  if (path === "/roast") return <RoastMode onBack={goHome} />;
+  if (path === "/predict") return <PredictMode onBack={goHome} />;
+  if (path === "/origin") return <OriginMode onBack={goHome} />;
 
   return (
     <Landing
-      onEnterChat={() => setScreen("chat")}
-      onEnterRoast={() => setScreen("roast")}
-      onEnterPredict={() => setScreen("predict")}
-      onEnterOrigin={() => setScreen("origin")}
+      onEnterChat={() => navigate("/chat")}
+      onEnterRoast={() => navigate("/roast")}
+      onEnterPredict={() => navigate("/predict")}
+      onEnterOrigin={() => navigate("/origin")}
     />
   );
 }
