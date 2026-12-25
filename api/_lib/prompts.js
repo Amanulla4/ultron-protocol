@@ -43,7 +43,12 @@ const ROMAN_MARK = "[[ROMAN]]";
 // The Devanagari version is for the voice, which mispronounces Hindi typed in Roman
 // letters. It comes first because the model writes better Hindi in its own script.
 // Sent last so long chats do not bury it.
-const OUTPUT_FORMAT = `Output exactly: your reply with Hindi words in Devanagari and English words in English letters, then a line with ${ROMAN_MARK}, then the same reply word for word in Roman script. Example:
+const OUTPUT_FORMAT = `Decide what a witty friend would really say here, then write it twice.
+Part 1: natural spoken Hindi in DEVANAGARI script, keeping common English words in English letters. Never write Hindi in Roman letters in part 1. (Only if the user wrote full English sentences: plain English.)
+Then a line with only ${ROMAN_MARK}
+Part 2: the same words in Roman script.
+
+Example of the shape:
 इतनी जल्दी हार मान ली? पानी पियो और फिर try करो।
 ${ROMAN_MARK}
 Itni jaldi haar maan li? Paani piyo aur phir try karo.`;
@@ -73,7 +78,7 @@ export function buildMessages(input) {
 export function parseReply(raw) {
   const [first, ...rest] = (raw || "").split(/\[\[\s*ROMAN\s*\]\]/i);
   const speech = first.trim();
-  const text = rest.join(" ").trim();
+  const text = rest.join(" ").replaceAll("।", ".").trim();
   if (text) return { text, speech: speech || null };
   // No Roman part: the model skipped the format, or the output was cut off.
   return { text: speech, speech: null };

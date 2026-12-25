@@ -4,7 +4,7 @@ const FISH_TIMEOUT_MS = 20_000;
 
 // Groq limits each model separately, so when the first is busy the second can still answer.
 const MODELS = [
-  { model: "openai/gpt-oss-120b", reasoning_effort: "low", include_reasoning: false },
+  { model: "openai/gpt-oss-120b", reasoning_effort: "medium", include_reasoning: false },
   { model: "qwen/qwen3.8-27b", reasoning_effort: "none" },
 ];
 
@@ -38,7 +38,7 @@ async function post(url, { headers, body, timeoutMs, read = (res) => res.json() 
 }
 
 // Reasoning models spend part of max_completion_tokens on hidden reasoning, so high
-// effort can use up the budget before any visible text is written. 900 leaves room for the
+// effort can use up the budget before any visible text is written. 1200 leaves room for the
 // reply and its spoken version.
 export async function callGroq(messages, options) {
   try {
@@ -49,7 +49,7 @@ export async function callGroq(messages, options) {
   }
 }
 
-async function requestGroq(model, messages, { tools, maxTokens = 900 } = {}) {
+async function requestGroq(model, messages, { tools, maxTokens = 1200 } = {}) {
   if (!process.env.GROQ_API_KEY) throw new UpstreamError("config", "missing_groq_key");
 
   const body = {

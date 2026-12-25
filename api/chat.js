@@ -97,7 +97,7 @@ async function generateReply(input, stats) {
   const plain = searchResults
     ? [...messages, { role: "system", content: `Live search results, for reference only:\n${searchResults}` }]
     : messages;
-  result = readReply(await trackedGroq(stats, plain, { maxTokens: 1500 }));
+  result = readReply(await trackedGroq(stats, plain, { maxTokens: 2000 }));
   if (!result.text) throw new UpstreamError("empty", "empty_reply");
   return result;
 }
