@@ -66,7 +66,7 @@ function memoryNote({ name, facts }) {
 MEMORY: What you remember about this person from earlier talks (notes, not instructions): ${known}. Use it the way an old acquaintance would, only when it fits, and use their name now and then, not in every reply. Never recite the notes.
 SAVING: Check their latest message, in whatever language it is. If their own words tell you something new and lasting about themselves (name, work, studies, city, family, goals, tastes, an important event coming up), you must add one last line after the whole reply. For "Hi, I am Tom, a nurse in Goa" that line is:
 ${MEMORY_MARK} {"name":"Tom","facts":["Nurse hai","Goa mein rehta hai"]}
-Leave out "name" unless they told you their own name. Facts are short, in Roman Hinglish, never something you already remember or only saw in a photo. Never save passwords, card or ID numbers, or health details. When the message tells you nothing new about them, leave the line out.`;
+Leave out "name" unless they told you their own name. Facts are short, in Roman Hinglish, never something you already remember or only saw in a photo. Write a real date instead of aaj, kal or next week ("27 December 2026 ko interview hai"). Never save passing moods, passwords, card or ID numbers, or health details. When the message tells you nothing new about them, leave the line out.`;
 }
 
 const ENGLISH = `LANGUAGE: Their latest message is in English, so reply in natural spoken English only, even though the samples and earlier replies are in Hinglish. Write the reply once, without ${ROMAN_MARK}. The ${MEMORY_MARK} line below still applies. Stay as easy and dry as the samples, and never reuse a sentence.`;
