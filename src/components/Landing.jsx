@@ -1,8 +1,13 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { Smartphone } from "lucide-react";
 import { playPulse, playBlip } from "../utils/sounds";
+import { install, useInstall } from "../utils/install";
 import { PRIMARY } from "./styles";
 
 export default function Landing({ onEnterChat, onEnterRoast, onEnterPredict, onEnterOrigin }) {
+  const installWay = useInstall();
+  const [showSteps, setShowSteps] = useState(false);
+
   useEffect(() => {
     playPulse();
   }, []);
@@ -35,6 +40,20 @@ export default function Landing({ onEnterChat, onEnterRoast, onEnterPredict, onE
           <button onClick={enter(onEnterChat)} className={`${PRIMARY} w-full sm:w-auto sm:px-12`}>
             Baat shuru karo
           </button>
+          {installWay && (
+            <button
+              onClick={() => (installWay === "prompt" ? install() : setShowSteps((shown) => !shown))}
+              aria-expanded={installWay === "manual" ? showSteps : undefined}
+              className="mt-3 flex min-h-11 items-center gap-2 text-mute transition-colors hover:text-bright"
+            >
+              <Smartphone size={17} /> Mujhe home screen par rakho
+            </button>
+          )}
+          {installWay === "manual" && showSteps && (
+            <p className="max-w-sm text-[0.9375rem] leading-relaxed text-mute">
+              Browser mein Share dabao, phir &quot;Add to Home Screen&quot; chuno.
+            </p>
+          )}
         </div>
 
         <nav aria-label="Baaki modes">

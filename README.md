@@ -11,6 +11,8 @@ Live: https://ultron-protocol.vercel.app
 | Ultron Predicts | `/predict` | A dramatic prediction about your goal |
 | Villain Origin | `/origin` | An origin story from four answers |
 
+The site can be installed on a phone's home screen (`public/manifest.webmanifest`).
+
 Results can be shared or downloaded as an image card. Chat history is stored only in the
 visitor's browser, and the delete button in the chat header clears it. So is what Ultron
 remembers about the visitor (name and facts from the chat), which the notebook button shows
@@ -68,12 +70,13 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 
 | `mode` | Fields (maximum characters) |
 | --- | --- |
-| `chat` | `message` (1000), `history`: a list of `{ role, content, speech? }` |
+| `chat` | `message` (1000), `history`: a list of `{ role, content, speech?, image? }`, `memory`: `{ name, facts }`, `image` |
 | `roast` | `name` (60), `fact` (300, optional) |
 | `predict`, `origin` | `message` (1000) |
 
 Only the last 20 history items are used. Each `role` must be `user` or `assistant`, and
-each `content` can have up to 2000 characters.
+each `content` can have up to 2000 characters. An `image` is a JPEG as a base64 data URL, and
+only one earlier message can carry one.
 
 Success is a stream with one JSON object per line (`application/x-ndjson`):
 
