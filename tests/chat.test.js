@@ -292,6 +292,12 @@ describe("when the user goes quiet", () => {
     assert.deepEqual(roles, ["system", "user", "assistant", "user", "assistant", "user", "system"]);
   });
 
+  it("keeps to the language of the last reply", async () => {
+    const english = [{ role: "user", content: "alone these days" }, { role: "assistant", content: "How long has it been like this?" }];
+    await send({ mode: "chat", nudge: true, history: english });
+    assert.match(groqCalls()[0].body.messages.at(-1).content, /reply in natural spoken English only/);
+  });
+
   it("works on an empty chat, but not in other modes", async () => {
     assert.equal((await send({ mode: "chat", nudge: true })).statusCode, 200);
     assert.equal((await send({ mode: "predict", nudge: true })).statusCode, 400);

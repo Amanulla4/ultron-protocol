@@ -218,13 +218,15 @@ const nudgeNote = () => `QUIET: They have said nothing for a while, so you speak
   OPENERS[Math.floor(Math.random() * OPENERS.length)]
 }. Pick up something specific from this talk or from what you remember, if there is anything. Do not answer their last message again, and do not repeat an earlier line or question of yours.
 If they sounded sad, hurt, scared or serious, do not tease. Gently check on them instead. If they said goodbye, leave them with one short line and no question.
+Their silence is not a message, so keep to the language of your own last reply.
 
 `;
 
 function outputNote({ mode, message, memory, image, history, players, nudge }) {
   if (nudge) {
-    const lastWords = history.findLast((item) => item.role === "user")?.content || "";
-    return nudgeNote() + (isEnglish(lastWords) ? ENGLISH : OUTPUT_FORMAT) + memoryNote(memory, false);
+    // There is no new message to tell the language from, so he keeps to the one he used last.
+    const lastReply = history.findLast((item) => item.role === "assistant")?.content || "";
+    return nudgeNote() + (isEnglish(lastReply) ? ENGLISH : OUTPUT_FORMAT) + memoryNote(memory, false);
   }
   if (mode === "battle" && players.some((p) => p.image)) {
     return `PHOTOS: Each photo belongs to the person named just before it. Use only the names they gave. Roast one or two specific things you really see in it.\n${PEOPLE_IN_PHOTOS}\n\n${OUTPUT_FORMAT}`;
