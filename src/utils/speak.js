@@ -194,7 +194,7 @@ const PIECE = 0.1; // smallest piece worth its own audio node
 
 // Plays pieces of sound back to back. It uses the AudioContext the click sounds already
 // unlocked, because phones block a new <audio> element that starts after a network request.
-function createPlayer(signal) {
+function createPlayer(signal, onStart) {
   const ctx = getCtx();
   const voice = createUltronVoice(ctx, getAnalyser(ctx));
   let nextTime = 0;
@@ -213,6 +213,7 @@ function createPlayer(signal) {
     source.connect(voice.input);
     if (nextTime < ctx.currentTime) nextTime = ctx.currentTime + LEAD;
     source.start(nextTime);
+    if (!playing) onStart?.();
     nextTime += buffer.duration;
     playing = true;
     last = new Promise((resolve) => (source.onended = resolve));
@@ -252,8 +253,8 @@ function createPlayer(signal) {
 
 // Starts speaking a reply that is still being written. Give each part to `add` as it comes
 // and the finished answer to `end` (or null if there is none). `finished` resolves when he
-// has stopped talking. The browser's own voice takes over if the server voice never starts.
-export function startSpeech() {
+// has stopped talking, and `onStart` is called when he begins. The browser's own voice takes over if the server voice never starts.
+export function startSpeech({ onStart } = {}) {
   stopSpeaking();
   const { signal } = current;
   const parts = createFeed();
@@ -267,7 +268,7 @@ export function startSpeech() {
     try {
       for await (const recording of parts.read(signal)) {
         if (!recording) break; // this part has no server voice
-        player ??= createPlayer(signal);
+        player ??= createPlayer(signal, onStart);
         await player.playRecording(recording);
       }
     } catch {
@@ -277,7 +278,7 @@ export function startSpeech() {
     await player?.finish();
     if (started || signal.aborted) return;
     await unlessStopped(signal, ended);
-    if (!signal.aborted && answer) await speakInBrowser(answer, signal);
+    if (!signal.aborted && answer) await speakInBrowser(answer, signal, onStart);
   }
 
   return {
@@ -305,7 +306,7 @@ export function speakText(answer) {
 }
 
 // `speech` is the reply in Devanagari, which only a Hindi voice can read.
-async function speakInBrowser({ text, speech }, signal) {
+async function speakInBrowser({ text, speech }, signal, onStart) {
   if (!("speechSynthesis" in window) || !text) return;
 
   const voices = await (voicePromise ??= loadVoices());
@@ -315,6 +316,7 @@ async function speakInBrowser({ text, speech }, signal) {
   const voice = other ? voices.find((v) => v.lang.toLowerCase().startsWith(other)) : pickVoice(voices);
   const words = speech && voice?.lang.toLowerCase().startsWith("hi") ? speech : text;
 
+  onStart?.();
   const spoken = splitForSpeech(words).map((part) => {
     const utterance = new SpeechSynthesisUtterance(part);
     if (voice) utterance.voice = voice;

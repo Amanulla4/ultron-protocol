@@ -1,12 +1,13 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { ArrowUp, Volume2, VolumeX, Mic, MicOff, NotebookPen, Trash2 } from "lucide-react";
+import { ArrowUp, AudioLines, Volume2, VolumeX, Mic, MicOff, NotebookPen, Trash2 } from "lucide-react";
 import BackButton from "./BackButton";
+import CallScreen from "./CallScreen";
 import ChatBubble from "./ChatBubble";
 import MemoryPanel from "./MemoryPanel";
 import Waveform from "./Waveform";
 import { startSpeech, stopSpeaking } from "../utils/speak";
 import { playBlip, playGlitchBurst, playTick } from "../utils/sounds";
-import { createRecognizer } from "../utils/listen";
+import { canListen, createRecognizer } from "../utils/listen";
 import { loadChat, saveChat } from "../utils/chatStore";
 import { addToMemory, loadMemory, saveMemory } from "../utils/memoryStore";
 import { askUltron } from "../utils/askUltron";
@@ -30,6 +31,8 @@ export default function ChatScreen({ onBack }) {
   const [voiceOn, setVoiceOn] = useState(true);
   const [listening, setListening] = useState(false);
   const [micSupported, setMicSupported] = useState(true);
+  const [inCall, setInCall] = useState(false);
+  const inCallRef = useRef(false);
   const [memory, setMemory] = useState(loadMemory);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const memoryRef = useRef(memory);
@@ -91,7 +94,7 @@ export default function ChatScreen({ onBack }) {
     const step = () => {
       i += Math.random() > 0.5 ? 2 : 1;
       tickCounter++;
-      if (tickCounter % 3 === 0) playTick();
+      if (tickCounter % 3 === 0 && !inCallRef.current) playTick();
       setMessages((prev) =>
         prev.map((m) => (m.id === id ? { ...m, shown: fullText.slice(0, i) } : m))
       );
@@ -104,12 +107,13 @@ export default function ChatScreen({ onBack }) {
     step();
   }, []);
 
-  // Answers the last user message in the list.
-  async function requestReply(list) {
+  // Answers the last user message in the list. Resolves when Ultron has finished talking,
+  // with the error text if he could not answer.
+  async function requestReply(list, { aloud = voiceOnRef.current, onStart } = {}) {
     const request = ++requestRef.current;
     setLoading(true);
     setError(null);
-    const speech = voiceOnRef.current ? startSpeech() : null;
+    const speech = aloud ? startSpeech({ onStart }) : null;
 
     try {
       const history = list.slice(0, -1).slice(-HISTORY_ITEMS).map((m) => ({
@@ -132,18 +136,21 @@ export default function ChatScreen({ onBack }) {
       speech?.end(answer);
     } catch (err) {
       speech?.end(null);
-      if (request === requestRef.current) setError(err.message);
+      if (request !== requestRef.current) return;
+      setError(err.message);
+      return err.message;
     } finally {
       if (request === requestRef.current) setLoading(false);
     }
+    await speech?.finished;
   }
 
-  function sendMessageWithText(text) {
+  async function sendMessageWithText(text, options) {
     if (!text || loading) return;
     playBlip();
     const next = [...messagesRef.current, { id: crypto.randomUUID(), role: "user", shown: text }];
     setMessages(next);
-    requestReply(next);
+    return requestReply(next, options);
   }
 
   function clearChat() {
@@ -194,6 +201,18 @@ export default function ChatScreen({ onBack }) {
     playBlip();
     recognizer.start();
     setListening(true);
+  }
+
+  function toggleCall(open) {
+    if (open && !canListen()) {
+      setMicSupported(false);
+      return;
+    }
+    recognizerRef.current?.abort();
+    setListening(false);
+    if (open) stopSpeaking();
+    inCallRef.current = open;
+    setInCall(open);
   }
 
   const canSend = Boolean(input.trim());
@@ -267,6 +286,13 @@ export default function ChatScreen({ onBack }) {
         </div>
       </div>
 
+      {inCall && (
+        <CallScreen
+          onSay={(text, options) => sendMessageWithText(text, { aloud: true, ...options })}
+          line={messages.at(-1)?.role === "ultron" ? messages.at(-1).shown : ""}
+          onClose={() => toggleCall(false)}
+        />
+      )}
       {memoryOpen && <MemoryPanel memory={memory} onChange={changeMemory} onClose={() => setMemoryOpen(false)} />}
 
       {!micSupported && (
@@ -285,7 +311,7 @@ export default function ChatScreen({ onBack }) {
             enterKeyHint="send"
             className="min-w-0 flex-1 bg-transparent py-2 text-base text-bright placeholder-mute outline-none"
           />
-          {/* One round button: the mic while the box is empty, send once there is text. */}
+          {/* Mic and call while the box is empty, send once there is text. */}
           {canSend && !listening ? (
             <button
               onClick={sendMessage}
@@ -296,16 +322,29 @@ export default function ChatScreen({ onBack }) {
               <ArrowUp size={21} />
             </button>
           ) : (
-            <button
-              onClick={toggleMic}
-              title={listening ? "Sunna band karo" : "Bol kar batao"}
-              aria-label={listening ? "Sunna band karo" : "Bol kar batao"}
-              className={`grid size-12 shrink-0 place-items-center rounded-full transition-colors ${
-                listening ? "animate-pulse bg-bright text-ink" : "bg-blood text-white hover:bg-blood-hover"
-              }`}
-            >
-              {listening ? <MicOff size={20} /> : <Mic size={20} />}
-            </button>
+            <>
+              <button
+                onClick={toggleMic}
+                title={listening ? "Sunna band karo" : "Bol kar batao"}
+                aria-label={listening ? "Sunna band karo" : "Bol kar batao"}
+                className={`grid size-12 shrink-0 place-items-center rounded-full transition-colors ${
+                  listening ? "animate-pulse bg-bright text-ink" : "text-mute hover:text-bright"
+                }`}
+              >
+                {listening ? <MicOff size={20} /> : <Mic size={20} />}
+              </button>
+              {!listening && (
+                <button
+                  onClick={() => toggleCall(true)}
+                  disabled={loading}
+                  title="Call par baat karo"
+                  aria-label="Call par baat karo"
+                  className="grid size-12 shrink-0 place-items-center rounded-full bg-blood text-white transition-colors hover:bg-blood-hover disabled:bg-line disabled:text-mute"
+                >
+                  <AudioLines size={21} />
+                </button>
+              )}
+            </>
           )}
         </div>
       </div>

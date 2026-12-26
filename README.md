@@ -6,7 +6,7 @@ Live: https://ultron-protocol.vercel.app
 
 | Mode | URL | What it does |
 | --- | --- | --- |
-| Chat | `/chat` | Conversation with live web search, voice input and voice output |
+| Chat | `/chat` | Conversation with live web search, voice input and output, and a hands-free call |
 | Roast Me | `/roast` | A short roast from your name and an optional fact |
 | Ultron Predicts | `/predict` | A dramatic prediction about your goal |
 | Villain Origin | `/origin` | An origin story from four answers |
