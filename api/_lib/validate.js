@@ -6,6 +6,7 @@ export const LIMITS = {
   fact: 300,
   historyItems: 20,
   historyContent: 2000,
+  image: 2_000_000, // characters of base64, far above what the app sends
   memoryFacts: 25,
   memoryFact: 120,
 };
@@ -26,9 +27,20 @@ function text(value, field, { max, required = true }) {
   return trimmed;
 }
 
+// Only pictures sent inline. A normal link would make the AI service fetch it for the sender.
+function photo(value) {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string" || value.length > LIMITS.image || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(value)) {
+    throw new BadRequest("image is not valid");
+  }
+  return value;
+}
+
 function cleanHistory(history) {
   if (history === undefined || history === null) return [];
   if (!Array.isArray(history)) throw new BadRequest("history must be a list");
+
+  if (history.filter((item) => item?.image).length > 1) throw new BadRequest("only one earlier image is allowed");
 
   // Only these fields are copied, so extra fields (tool_calls etc.) never reach the model.
   return history.slice(-LIMITS.historyItems).map((item) => {
@@ -42,6 +54,7 @@ function cleanHistory(history) {
     if (item.role === "assistant" && item.speech) {
       clean.speech = text(item.speech, "history speech", { max: LIMITS.historyContent });
     }
+    if (item.role === "user" && item.image) clean.image = photo(item.image);
     return clean;
   });
 }
@@ -76,6 +89,7 @@ export function validateBody(body) {
   if (body.mode === "chat") {
     clean.history = cleanHistory(body.history);
     clean.memory = cleanMemory(body.memory);
+    clean.image = photo(body.image);
   }
   return clean;
 }

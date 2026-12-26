@@ -45,3 +45,12 @@ it("removes the entry when cleared and survives blocked storage", () => {
   saveChat([{ role: "user", shown: "hi" }]);
   assert.deepEqual(loadChat(), []);
 });
+
+it("keeps the small photo but not the big one, and drops anything that is not a photo", () => {
+  const thumb = "data:image/jpeg;base64,AAAA";
+  saveChat([{ role: "user", shown: "dekho", thumb, image: `${thumb}BBBB` }]);
+  assert.doesNotMatch(data[KEY], /BBBB/);
+  assert.equal(loadChat()[0].thumb, thumb);
+  data[KEY] = JSON.stringify([{ role: "user", text: "x", thumb: "https://example.com/a.jpg" }]);
+  assert.equal(loadChat()[0].thumb, undefined);
+});

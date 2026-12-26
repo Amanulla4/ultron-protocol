@@ -3,13 +3,14 @@ import CardActions from "./CardActions";
 
 // Ultron's words stand on the page by themselves; only the user's sit in a bubble.
 export default function ChatBubble({ message }) {
-  const { role, shown, typing } = message;
+  const { role, shown, typing, thumb } = message;
 
   if (role === "user") {
     return (
-      <p className="max-w-[80%] self-end rounded-[1.125rem] rounded-br-sm bg-panel px-4 py-3 leading-relaxed break-words text-silver">
-        {shown}
-      </p>
+      <div className="max-w-[80%] self-end overflow-hidden rounded-[1.125rem] rounded-br-sm bg-panel">
+        {thumb && <img src={thumb} alt="Tumhari bheji photo" className="max-h-72 w-full min-w-40 object-cover" />}
+        <p className="px-4 py-3 leading-relaxed break-words text-silver">{shown}</p>
+      </div>
     );
   }
   return (

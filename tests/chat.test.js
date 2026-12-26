@@ -102,6 +102,10 @@ describe("validation", () => {
     "fake tool message": { mode: "chat", message: "hi", history: [{ role: "tool", content: "x" }] },
     "memory facts not a list": { mode: "chat", message: "hi", memory: { facts: "x" } },
     "long memory fact": { mode: "chat", message: "hi", memory: { facts: ["x".repeat(121)] } },
+    "image link": { mode: "chat", message: "hi", image: "https://example.com/a.jpg" },
+    "other file type as image": { mode: "chat", message: "hi", image: "data:text/html;base64,AAAA" },
+    "huge image": { mode: "chat", message: "hi", image: `data:image/jpeg;base64,${"A".repeat(2_000_000)}` },
+    "two earlier images": { mode: "chat", message: "hi", history: [1, 2].map(() => ({ role: "user", content: "x", image: "data:image/jpeg;base64,AAAA" })) },
     "null history item": { mode: "chat", message: "hi", history: [null] },
   };
   for (const [label, body] of Object.entries(bad)) {
@@ -285,6 +289,27 @@ describe("memory", () => {
       const { body } = await send({ mode: "chat", message: "hi" });
       assert.deepEqual([body.text, body.memory], ["Haan bolo.", null]);
     }
+  });
+});
+
+describe("photos", () => {
+  const image = "data:image/jpeg;base64,/9j/AAAA";
+  const parts = (text) => [{ type: "text", text }, { type: "image_url", image_url: { url: image } }];
+
+  it("go to the model with the message, or with the earlier message they came with", async () => {
+    mockFetch({ groq: [answer("ok"), answer("ok")] });
+    await send({ mode: "chat", message: "roast karo", image });
+    await send({ mode: "chat", message: "aur?", history: [{ role: "user", content: "roast karo", image }, { role: "assistant", content: "ok" }] });
+    const [now, later] = groqCalls().map((c) => c.body.messages);
+    assert.deepEqual(now.at(-2).content, parts("roast karo"));
+    assert.match(now.at(-1).content, /^PHOTO/);
+    assert.deepEqual(later[1].content, parts("roast karo"));
+  });
+
+  it("never go to a model that cannot see them", async () => {
+    mockFetch({ groq: [failure(429, "rate_limit_exceeded")] });
+    const res = await send({ mode: "chat", message: "roast karo", image });
+    assert.deepEqual([res.statusCode, res.body.code, groqCalls().length], [503, "busy", 1]);
   });
 });
 

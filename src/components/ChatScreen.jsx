@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { ArrowUp, AudioLines, Volume2, VolumeX, Mic, MicOff, NotebookPen, Trash2 } from "lucide-react";
+import { ArrowUp, AudioLines, ImagePlus, Volume2, VolumeX, Mic, MicOff, NotebookPen, Trash2, X } from "lucide-react";
 import BackButton from "./BackButton";
 import CallScreen from "./CallScreen";
 import ChatBubble from "./ChatBubble";
@@ -10,12 +10,16 @@ import { playBlip, playGlitchBurst, playTick } from "../utils/sounds";
 import { canListen, createRecognizer } from "../utils/listen";
 import { loadChat, saveChat } from "../utils/chatStore";
 import { addToMemory, loadMemory, saveMemory } from "../utils/memoryStore";
+import { preparePhoto } from "../utils/photo";
 import { askUltron } from "../utils/askUltron";
 import ErrorNote from "./ErrorNote";
 
 // Same limits as api/_lib/validate.js
 const HISTORY_ITEMS = 20;
 const HISTORY_CHARS = 2000;
+
+const PHOTO_MEMORY = 6; // a photo can still be asked about this many messages later
+const PHOTO_QUESTION = "Is photo par kya kahoge?";
 
 const STARTERS = ["Aaj ka din bekaar tha", "Tum insaanon ke baare mein kya sochte ho?", "Weekend pe kya karu?"];
 
@@ -36,6 +40,9 @@ export default function ChatScreen({ onBack }) {
   const [memory, setMemory] = useState(loadMemory);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const memoryRef = useRef(memory);
+  const [photo, setPhoto] = useState(null);
+  const [photoError, setPhotoError] = useState("");
+  const fileRef = useRef(null);
   const scrollRef = useRef(null);
   const voiceOnRef = useRef(true);
   const recognizerRef = useRef(null);
@@ -116,13 +123,18 @@ export default function ChatScreen({ onBack }) {
     const speech = aloud ? startSpeech({ onStart }) : null;
 
     try {
-      const history = list.slice(0, -1).slice(-HISTORY_ITEMS).map((m) => ({
+      const { shown: message, image = list.at(-1).thumb } = list.at(-1);
+      const earlier = list.slice(0, -1).slice(-HISTORY_ITEMS);
+      // The latest photo goes along again, so he can still see it. Older ones are only mentioned.
+      const recentPhoto = image ? undefined : earlier.slice(-PHOTO_MEMORY).findLast((m) => m.thumb);
+      const history = earlier.map((m) => ({
         role: m.role === "user" ? "user" : "assistant",
-        content: (m.full || m.shown).slice(0, HISTORY_CHARS),
+        content: `${m.thumb && m !== recentPhoto ? "(Photo bheji thi) " : ""}${m.full || m.shown}`.slice(0, HISTORY_CHARS),
         speech: m.speech?.slice(0, HISTORY_CHARS),
+        image: m === recentPhoto ? m.image || m.thumb : undefined,
       }));
       const answer = await askUltron(
-        { mode: "chat", history, message: list.at(-1).shown, memory: memoryRef.current },
+        { mode: "chat", history, message, image, memory: memoryRef.current },
         { onSpeech: speech?.add }
       );
       if (request !== requestRef.current) return;
@@ -145,10 +157,10 @@ export default function ChatScreen({ onBack }) {
     await speech?.finished;
   }
 
-  async function sendMessageWithText(text, options) {
+  async function sendMessageWithText(text, { photo: sentPhoto, ...options } = {}) {
     if (!text || loading) return;
     playBlip();
-    const next = [...messagesRef.current, { id: crypto.randomUUID(), role: "user", shown: text }];
+    const next = [...messagesRef.current, { id: crypto.randomUUID(), role: "user", shown: text, ...sentPhoto }];
     setMessages(next);
     return requestReply(next, options);
   }
@@ -169,10 +181,23 @@ export default function ChatScreen({ onBack }) {
   }
 
   function sendMessage() {
-    const text = input.trim();
+    const text = input.trim() || (photo ? PHOTO_QUESTION : "");
     if (!text || loading) return;
     setInput("");
-    sendMessageWithText(text);
+    setPhoto(null);
+    sendMessageWithText(text, { photo });
+  }
+
+  async function choosePhoto(event) {
+    const [file] = event.target.files;
+    event.target.value = ""; // so the same photo can be chosen again
+    if (!file) return;
+    setPhotoError("");
+    try {
+      setPhoto(await preparePhoto(file));
+    } catch {
+      setPhotoError("Ye photo khul nahi rahi. Koi doosri try karo.");
+    }
   }
 
   function toggleMic() {
@@ -215,7 +240,7 @@ export default function ChatScreen({ onBack }) {
     setInCall(open);
   }
 
-  const canSend = Boolean(input.trim());
+  const canSend = Boolean(input.trim() || photo);
 
   return (
     <div className="lamplit flex h-dvh w-full flex-col">
@@ -300,13 +325,40 @@ export default function ChatScreen({ onBack }) {
       )}
 
       <div className="mx-auto w-full max-w-2xl px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="flex items-center gap-2 rounded-full border border-line bg-panel p-1.5 pl-5 focus-within:border-ember">
+        {photoError && (
+          <p role="alert" className="px-2 pb-2 text-sm text-ember">
+            {photoError}
+          </p>
+        )}
+        {photo && (
+          <div className="mb-3 flex items-center gap-3">
+            <img src={photo.thumb} alt="Chuni hui photo" className="size-16 rounded-xl object-cover" />
+            <p className="flex-1 text-sm leading-snug text-mute">Photo jawab ke liye Google ya Groq ke AI ko jayegi.</p>
+            <button
+              onClick={() => setPhoto(null)}
+              aria-label="Photo hatao"
+              className="grid size-11 shrink-0 place-items-center rounded-full text-mute hover:text-bright"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        )}
+        <div className="flex items-center gap-1 rounded-full border border-line bg-panel p-1.5 focus-within:border-ember">
+          <input ref={fileRef} type="file" accept="image/*" onChange={choosePhoto} hidden />
+          <button
+            onClick={() => fileRef.current.click()}
+            title="Photo bhejo"
+            aria-label="Photo bhejo"
+            className="grid size-12 shrink-0 place-items-center rounded-full text-mute transition-colors hover:text-bright"
+          >
+            <ImagePlus size={20} />
+          </button>
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && sendMessage()}
             maxLength={1000}
-            placeholder={listening ? "Sun raha hoon" : "Kuch bolo"}
+            placeholder={listening ? "Sun raha hoon" : photo ? "Photo ke baare mein" : "Kuch bolo"}
             aria-label="Ultron ko message"
             enterKeyHint="send"
             className="min-w-0 flex-1 bg-transparent py-2 text-base text-bright placeholder-mute outline-none"

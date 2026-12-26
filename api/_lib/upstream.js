@@ -26,7 +26,8 @@ const GEMINI = {
 // Tried in order. Gemini writes the best Hinglish, and is skipped when its key is not set.
 // Flash-Lite comes first because it answers in about 2 seconds; on the free tier the bigger
 // Flash models often took over 8. Free limits are counted per model, so a second model of
-// each provider helps when the first is busy. `extraTokens` leaves room for hidden reasoning.
+// each provider helps when the first is busy. `extraTokens` leaves room for hidden reasoning, and
+// `textOnly` marks a model that cannot see photos.
 const MODELS = [
   { provider: GEMINI, extraTokens: 600, params: { model: "gemini-3.5-flash-lite", reasoning_effort: "minimal" } },
   { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.6-flash", reasoning_effort: "minimal" } },
@@ -38,6 +39,7 @@ const MODELS = [
   {
     provider: GROQ,
     extraTokens: 0,
+    textOnly: true,
     params: { model: "openai/gpt-oss-120b", reasoning_effort: "medium", include_reasoning: false, temperature: 0.7 },
   },
 ];
@@ -103,9 +105,11 @@ function addToolCalls(calls, deltas) {
 // `failed` maps each model given up on to a short reason. Pass the same Map for a whole
 // request, so its later calls do not wait for those models again.
 export async function callModel(messages, { failed = new Map(), ...options } = {}) {
-  const models = MODELS.filter(
+  const hasPhoto = messages.some((m) => Array.isArray(m.content));
+  const able = MODELS.filter((model) => !(hasPhoto && model.textOnly));
+  const models = able.filter(
     ({ provider, params }, i) =>
-      i === MODELS.length - 1 || (!failed.has(params.model) && (provider !== GEMINI || process.env.GEMINI_API_KEY)),
+      i === able.length - 1 || (!failed.has(params.model) && (provider !== GEMINI || process.env.GEMINI_API_KEY)),
   );
   for (const [i, model] of models.entries()) {
     try {
