@@ -216,7 +216,7 @@ export async function tavilySearch(query) {
 export async function* fishSpeech(text) {
   try {
     const res = await request("https://api.fish.audio/v1/tts", {
-      headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: "s3-pro-free" },
+      headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: "s2.1-pro-free" },
       body: {
         text,
         reference_id: process.env.FISH_VOICE_ID || DEFAULT_VOICE,
