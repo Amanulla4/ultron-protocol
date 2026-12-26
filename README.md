@@ -14,6 +14,9 @@ Live: https://ultron-protocol.vercel.app
 
 The site can be installed on a phone's home screen (`public/manifest.webmanifest`).
 
+When the visitor goes quiet in the chat, Ultron speaks first, at most twice in a row
+(`QUIET_MS` in `src/components/ChatScreen.jsx`).
+
 Results can be shared or downloaded as an image card. Chat history is stored only in the
 visitor's browser, and the delete button in the chat header clears it. So is what Ultron
 remembers about the visitor (name and facts from the chat), which the notebook button shows
@@ -72,6 +75,7 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 | `mode` | Fields (maximum characters) |
 | --- | --- |
 | `chat` | `message` (1000), `history`: a list of `{ role, content, speech?, image? }`, `memory`: `{ name, facts }`, `image` |
+| `chat` with `nudge: true` | `history` and `memory` only. Ultron speaks first |
 | `roast` | `name` (60), `fact` (300, optional) |
 | `battle` | `players`: a list of two `{ name, fact, image }`, each with a `name` or an `image` |
 | `predict`, `origin` | `message` (1000) |

@@ -5,7 +5,7 @@ import CallScreen from "./CallScreen";
 import ChatBubble from "./ChatBubble";
 import MemoryPanel from "./MemoryPanel";
 import Waveform from "./Waveform";
-import { startSpeech, stopSpeaking } from "../utils/speak";
+import { isSpeaking, startSpeech, stopSpeaking } from "../utils/speak";
 import { playBlip, playGlitchBurst, playTick } from "../utils/sounds";
 import { canListen, createRecognizer } from "../utils/listen";
 import { loadChat, saveChat } from "../utils/chatStore";
@@ -21,6 +21,17 @@ const HISTORY_CHARS = 2000;
 
 const PHOTO_MEMORY = 6; // a photo can still be asked about this many messages later
 const PHOTO_QUESTION = "Is photo par kya kahoge?";
+
+// How long the user can be quiet before Ultron speaks first, by how many replies in a row he
+// has already given. After the last one he waits for the user.
+const QUIET_MS = [30_000, 45_000, 120_000];
+
+function quietLimit(messages) {
+  const lastUser = messages.findLastIndex((m) => m.role === "user");
+  const inARow = messages.length - 1 - lastUser;
+  // In a chat where the user never said anything, one opening line is enough.
+  return lastUser < 0 && inARow > 0 ? undefined : QUIET_MS[inARow];
+}
 
 const STARTERS = ["Aaj ka din bekaar tha", "Tum insaanon ke baare mein kya sochte ho?", "Weekend pe kya karu?"];
 
@@ -50,6 +61,7 @@ export default function ChatScreen({ onBack }) {
   // Bumped on clear and unmount, so a late reply is ignored.
   const requestRef = useRef(0);
   const typerRef = useRef(null);
+  const nudgingRef = useRef(false); // Ultron is about to speak first
   // The mic callback outlives the render that created it, so it reads messages from here.
   const messagesRef = useRef(messages);
 
@@ -97,11 +109,29 @@ export default function ChatScreen({ onBack }) {
     typerRef.current?.cancel();
   }
 
-  // Answers the last user message in the list. Resolves when Ultron has finished talking,
+  // Drops a line he was about to say on his own, because the user is doing something now.
+  function cancelNudge() {
+    if (!nudgingRef.current) return;
+    nudgingRef.current = false;
+    cancelReply();
+    stopSpeaking();
+    messagesRef.current = messagesRef.current.filter((m) => !m.typing || m.full);
+    setMessages(messagesRef.current);
+  }
+
+  // Lets Ultron speak first after a silence. If that fails, nobody needs to know.
+  function nudge(options) {
+    // Browsers keep a page silent until it has been touched once.
+    const aloud = voiceOnRef.current && navigator.userActivation?.hasBeenActive !== false;
+    return requestReply(messagesRef.current, { aloud, ...options, isNudge: true });
+  }
+
+  // Answers the last user message in the list, or with `isNudge` speaks first. Resolves when Ultron has finished talking,
   // with the error text if he could not answer.
-  async function requestReply(list, { aloud = voiceOnRef.current, onStart } = {}) {
+  async function requestReply(list, { aloud = voiceOnRef.current, onStart, isNudge = false } = {}) {
     const request = ++requestRef.current;
-    setLoading(true);
+    nudgingRef.current = isNudge;
+    if (!isNudge) setLoading(true);
     setError(null);
     const speech = aloud ? startSpeech({ onStart }) : null;
     const id = crypto.randomUUID();
@@ -124,10 +154,11 @@ export default function ChatScreen({ onBack }) {
     let finished = null;
 
     try {
-      const { shown: message, image = list.at(-1).thumb } = list.at(-1);
-      const earlier = list.slice(0, -1).slice(-HISTORY_ITEMS);
+      const last = isNudge ? {} : list.at(-1);
+      const { shown: message, image = last.thumb } = last;
+      const earlier = (isNudge ? list : list.slice(0, -1)).slice(-HISTORY_ITEMS);
       // The latest photo goes along again, so he can still see it. Older ones are only mentioned.
-      const recentPhoto = image ? undefined : earlier.slice(-PHOTO_MEMORY).findLast((m) => m.thumb);
+      const recentPhoto = image || isNudge ? undefined : earlier.slice(-PHOTO_MEMORY).findLast((m) => m.thumb);
       const history = earlier.map((m) => ({
         role: m.role === "user" ? "user" : "assistant",
         content: `${m.thumb && m !== recentPhoto ? "(Photo bheji thi) " : ""}${m.full || m.shown}`.slice(0, HISTORY_CHARS),
@@ -135,11 +166,11 @@ export default function ChatScreen({ onBack }) {
         image: m === recentPhoto ? m.image || m.thumb : undefined,
       }));
       const answer = await askUltron(
-        { mode: "chat", history, message, image, memory: memoryRef.current },
+        { mode: "chat", nudge: isNudge || undefined, history, message, image, memory: memoryRef.current },
         { onText: typer.write, onSpeech: speech?.add }
       );
       if (request !== requestRef.current) return;
-      if (answer.memory) changeMemory(addToMemory(memoryRef.current, answer.memory));
+      if (answer.memory && !isNudge) changeMemory(addToMemory(memoryRef.current, answer.memory));
       finished = { full: answer.text, speech: answer.speech };
       change(finished); // does nothing if no word is on screen yet
       typer.end(answer.text);
@@ -149,10 +180,13 @@ export default function ChatScreen({ onBack }) {
       if (request !== requestRef.current) return;
       typer.cancel();
       setMessages((prev) => prev.filter((m) => m.id !== id)); // half an answer is not kept
-      setError(err.message);
+      if (!isNudge) setError(err.message);
       return err.message;
     } finally {
-      if (request === requestRef.current) setLoading(false);
+      if (request === requestRef.current) {
+        nudgingRef.current = false;
+        setLoading(false);
+      }
     }
     await speech?.finished;
   }
@@ -160,6 +194,7 @@ export default function ChatScreen({ onBack }) {
   async function sendMessageWithText(text, { photo: sentPhoto, ...options } = {}) {
     if (!text || loading) return;
     playBlip();
+    cancelNudge();
     // An answer still being typed out is completed at once.
     typerRef.current?.cancel();
     const earlier = messagesRef.current.map((m) => (m.typing ? { ...m, shown: m.full, typing: false } : m));
@@ -175,6 +210,7 @@ export default function ChatScreen({ onBack }) {
       return;
     }
     cancelReply();
+    nudgingRef.current = false;
     stopSpeaking();
     recognizerRef.current?.abort();
     setMessages([]);
@@ -226,6 +262,8 @@ export default function ChatScreen({ onBack }) {
     }
 
     recognizerRef.current = recognizer;
+    cancelNudge();
+    stopSpeaking(); // or the mic would hear him
     playBlip();
     recognizer.start();
     setListening(true);
@@ -238,10 +276,34 @@ export default function ChatScreen({ onBack }) {
     }
     recognizerRef.current?.abort();
     setListening(false);
+    cancelNudge();
     if (open) stopSpeaking();
     inCallRef.current = open;
     setInCall(open);
   }
+
+  const busy = loading || error || inCall || listening || input || photo || memoryOpen || messages.at(-1)?.typing;
+  const quietMs = busy ? undefined : quietLimit(messages);
+  const nudgeRef = useRef(nudge);
+  useEffect(() => {
+    nudgeRef.current = nudge;
+  });
+  useEffect(() => {
+    if (!quietMs) return;
+    let timer;
+    const wait = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => (document.hidden || isSpeaking() ? wait() : nudgeRef.current()), quietMs);
+    };
+    // Reading back through the chat is not silence.
+    const signs = ["pointerdown", "keydown", "wheel", "touchmove"];
+    signs.forEach((sign) => window.addEventListener(sign, wait, { passive: true }));
+    wait();
+    return () => {
+      clearTimeout(timer);
+      signs.forEach((sign) => window.removeEventListener(sign, wait));
+    };
+  }, [quietMs, messages.length]);
 
   const canSend = Boolean(input.trim() || photo);
 
@@ -317,6 +379,7 @@ export default function ChatScreen({ onBack }) {
       {inCall && (
         <CallScreen
           onSay={(text, options) => sendMessageWithText(text, { aloud: true, ...options })}
+          onNudge={(options) => nudge({ aloud: true, ...options })}
           line={messages.at(-1)?.role === "ultron" ? messages.at(-1).shown : ""}
           onClose={() => toggleCall(false)}
         />

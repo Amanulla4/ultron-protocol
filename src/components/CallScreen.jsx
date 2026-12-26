@@ -23,23 +23,27 @@ const MIC_ERRORS = {
 
 // A hands-free talk: listen, answer out loud, listen again. `onSay(text, { onStart })` sends
 // the user's words and resolves when Ultron has finished talking, with an error text if he
-// could not answer. `line` is what he is saying.
-export default function CallScreen({ onSay, line, onClose }) {
+// could not answer. `onNudge` does the same without any words, for when the user stays silent:
+// Ultron then speaks first once, and pauses if that does not help. `line` is what he is saying.
+export default function CallScreen({ onSay, onNudge, line, onClose }) {
   const [phase, setPhase] = useState("listening");
   const [heard, setHeard] = useState("");
   const [problem, setProblem] = useState("");
   // Filled in by the effect below; the buttons use it to control the running talk.
   const controls = useRef(null);
   const onSayRef = useRef(onSay);
+  const onNudgeRef = useRef(onNudge);
 
   useEffect(() => {
     onSayRef.current = onSay;
-  }, [onSay]);
+    onNudgeRef.current = onNudge;
+  }, [onSay, onNudge]);
 
   useEffect(() => {
     let active = true;
     let recognizer = null;
     let silent = 0;
+    let nudged = false;
     let timer = null;
     let lock = null;
     let pauses = 0; // a pause while he is answering must not be undone by the answer
@@ -69,11 +73,15 @@ export default function CallScreen({ onSay, line, onClose }) {
           if (!active || own.dropped) return;
           if (words) {
             silent = 0;
+            nudged = false;
             answer(words.slice(0, 1000));
           } else if (MIC_ERRORS[failure]) {
             pause(MIC_ERRORS[failure]);
           } else if (++silent >= SILENT_TRIES) {
-            pause();
+            if (nudged) return pause();
+            silent = 0;
+            nudged = true;
+            answer("");
           } else {
             timer = setTimeout(listen, 200);
           }
@@ -92,15 +100,17 @@ export default function CallScreen({ onSay, line, onClose }) {
       setPhase("thinking");
       const before = pauses;
       const current = () => active && pauses === before;
-      const error = await onSayRef.current(words, { onStart: () => current() && setPhase("speaking") });
+      const options = { onStart: () => current() && setPhase("speaking") };
+      const error = await (words ? onSayRef.current(words, options) : onNudgeRef.current(options));
       if (!current()) return;
-      if (error) pause(error);
+      if (error) pause(words ? error : "");
       else timer = setTimeout(listen, ECHO_GAP_MS);
     }
 
     controls.current = {
       resume() {
         silent = 0;
+        nudged = false;
         listen();
       },
     };

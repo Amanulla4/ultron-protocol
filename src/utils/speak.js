@@ -189,6 +189,8 @@ export function voiceLevels(count, time) {
   return null;
 }
 
+export const isSpeaking = () => playing || Boolean(window.speechSynthesis?.speaking);
+
 const LEAD = 0.25; // seconds of sound to have ready before starting, against short stalls
 const PIECE = 0.1; // smallest piece worth its own audio node
 
