@@ -214,11 +214,12 @@ const OPENERS = [
   "share one small, odd observation about humans that begs for an answer",
 ];
 
-const nudgeNote = () => `QUIET: They have said nothing for a while, so you speak first this time, in 1 or 2 short sentences: ${
-  OPENERS[Math.floor(Math.random() * OPENERS.length)]
-}. Pick up something specific from this talk or from what you remember, if there is anything. Do not answer their last message again, and do not repeat an earlier line or question of yours.
-If they sounded sad, hurt, scared or serious, do not tease. Gently check on them instead. If they said goodbye, leave them with one short line and no question.
-Their silence is not a message, so keep to the language of your own last reply.
+// The mood comes first: with the opener on top, he teased people who had just said they were lonely.
+const nudgeNote = () => `QUIET: They have said nothing for a while, so you speak first this time, in 1 or 2 short sentences. Read the mood of the talk before you choose what to say.
+- If they sounded sad, lonely, hurt, scared or worried: be plainly kind. Say you are still here and gently ask about what they told you. No teasing, no wit, and no remark about their silence, about them being alone or about how long they take.
+- If they said goodbye: one short, calm line and no question.
+- Otherwise: ${OPENERS[Math.floor(Math.random() * OPENERS.length)]}. Pick up something specific from this talk or from what you remember, if there is anything.
+Do not answer their last message again, and do not repeat an earlier line or question of yours. Their silence is not a message, so keep to the language of your own last reply.
 
 `;
 
