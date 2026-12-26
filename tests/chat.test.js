@@ -106,6 +106,11 @@ describe("validation", () => {
     "other file type as image": { mode: "chat", message: "hi", image: "data:text/html;base64,AAAA" },
     "huge image": { mode: "chat", message: "hi", image: `data:image/jpeg;base64,${"A".repeat(2_000_000)}` },
     "two earlier images": { mode: "chat", message: "hi", history: [1, 2].map(() => ({ role: "user", content: "x", image: "data:image/jpeg;base64,AAAA" })) },
+    "battle without players": { mode: "battle" },
+    "battle with one player": { mode: "battle", players: [{ name: "A" }] },
+    "battle with a nameless player": { mode: "battle", players: [{ name: "A" }, { fact: "late riser" }] },
+    "battle with an image link": { mode: "battle", players: [{ name: "A" }, { image: "https://example.com/a.jpg" }] },
+    "null battle player": { mode: "battle", players: [{ name: "A" }, null] },
     "null history item": { mode: "chat", message: "hi", history: [null] },
   };
   for (const [label, body] of Object.entries(bad)) {
@@ -156,6 +161,7 @@ describe("replies", () => {
     const bodies = [
       { mode: "chat", message: "hi" },
       { mode: "roast", name: "Test" },
+      { mode: "battle", players: [{ name: "A" }, { name: "B" }] },
       { mode: "predict", message: "startup" },
       { mode: "origin", message: "Name: Test." },
     ];
@@ -265,6 +271,33 @@ describe("spoken version", () => {
   });
 });
 
+describe("when the user goes quiet", () => {
+  const history = [{ role: "user", content: "kal interview hai" }, { role: "assistant", content: "Achha." }];
+
+  it("speaks first, without tools and without saving anything", async () => {
+    mockFetch({ groq: [answer("So gaye kya?")] });
+    const res = await send({ mode: "chat", nudge: true, history, memory: { name: "Aman", facts: [] } });
+    assert.equal(res.body.text, "So gaye kya?");
+    const { messages, tools } = groqCalls()[0].body;
+    assert.equal(tools, undefined);
+    assert.match(messages.at(-1).content, /^QUIET[^]*"Aman"/);
+    assert.doesNotMatch(messages.at(-1).content, /SAVING/);
+    assert.equal(JSON.parse(logs[0]).nudge, true);
+  });
+
+  it("keeps user and assistant turns alternating afterwards", async () => {
+    const asked = [...history, { role: "assistant", content: "So gaye kya?" }];
+    await send({ mode: "chat", message: "nahi", history: asked });
+    const roles = groqCalls()[0].body.messages.map((m) => m.role);
+    assert.deepEqual(roles, ["system", "user", "assistant", "user", "assistant", "user", "system"]);
+  });
+
+  it("works on an empty chat, but not in other modes", async () => {
+    assert.equal((await send({ mode: "chat", nudge: true })).statusCode, 200);
+    assert.equal((await send({ mode: "predict", nudge: true })).statusCode, 400);
+  });
+});
+
 describe("memory", () => {
   it("sends what the browser remembers, in chat only", async () => {
     mockFetch({ groq: [answer("ok"), answer("ok")] });
@@ -304,6 +337,16 @@ describe("photos", () => {
     assert.deepEqual(now.at(-2).content, parts("roast karo"));
     assert.match(now.at(-1).content, /^PHOTO/);
     assert.deepEqual(later[1].content, parts("roast karo"));
+  });
+
+  it("follow the player they belong to in a battle", async () => {
+    mockFetch({ groq: [answer("Pehla.\n\nDoosra.\n\nHaare tum.")] });
+    const { body } = await send({ mode: "battle", players: [{ name: "Aman", fact: "late" }, { image }] });
+    assert.equal(body.text, "Pehla.\n\nDoosra.\n\nHaare tum.");
+    assert.deepEqual(groqCalls()[0].body.messages.at(-2).content, [
+      { type: "text", text: "First: Aman. Fact: late" },
+      ...parts("Friend: no name given. Fact: they did not share one. Their photo:"),
+    ]);
   });
 
   it("never go to a model that cannot see them", async () => {
@@ -368,7 +411,7 @@ describe("logs", () => {
     const secret = "SECRETTEXT";
     const badRequest = { status: 400, body: { error: { code: "bad", message: secret, failed_generation: secret } } };
     mockFetch({
-      groq: [toolCall(`{"query":"${secret}"}`), answer(secret), toolCall(`${secret}{`), answer(secret), answer(secret), badRequest, badRequest],
+      groq: [toolCall(`{"query":"${secret}"}`), answer(secret), toolCall(`${secret}{`), answer(secret), answer(secret), badRequest, badRequest, answer(secret)],
       tavily: [{ status: 500, body: { detail: secret } }],
     });
     const history = [{ role: "user", content: secret }];
@@ -376,10 +419,11 @@ describe("logs", () => {
     await send({ mode: "chat", message: secret });
     await send({ mode: "roast", name: secret, fact: secret });
     await send({ mode: "origin", message: secret });
+    await send({ mode: "battle", players: [{ name: secret, fact: secret }, { name: secret }] });
     await send({ mode: secret, message: secret });
-    assert.equal(logs.length, 5);
+    assert.equal(logs.length, 6);
     assert.doesNotMatch(logs.join("\n"), /SECRETTEXT|1\.1\.1\.1/);
-    assert.deepEqual(logs.map((l) => JSON.parse(l).status), [200, 200, 200, 502, 400]);
+    assert.deepEqual(logs.map((l) => JSON.parse(l).status), [200, 200, 200, 502, 200, 400]);
   });
 });
 

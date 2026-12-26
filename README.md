@@ -8,6 +8,7 @@ Live: https://ultron-protocol.vercel.app
 | --- | --- | --- |
 | Chat | `/chat` | Conversation with live web search, photos, voice input and output, and a hands-free call |
 | Roast Me | `/roast` | A short roast from your name and an optional fact |
+| Roast Battle | `/battle` | Roasts two friends from a name or photo each, and names the loser |
 | Ultron Predicts | `/predict` | A dramatic prediction about your goal |
 | Villain Origin | `/origin` | An origin story from four answers |
 
@@ -72,6 +73,7 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 | --- | --- |
 | `chat` | `message` (1000), `history`: a list of `{ role, content, speech?, image? }`, `memory`: `{ name, facts }`, `image` |
 | `roast` | `name` (60), `fact` (300, optional) |
+| `battle` | `players`: a list of two `{ name, fact, image }`, each with a `name` or an `image` |
 | `predict`, `origin` | `message` (1000) |
 
 Only the last 20 history items are used. Each `role` must be `user` or `assistant`, and

@@ -66,7 +66,7 @@ async function generateReply(input, stats, send) {
   let result = { text: "" };
 
   try {
-    const first = await trackedCall(stats, failed, send, messages, { tools: input.mode === "chat" ? tools : undefined });
+    const first = await trackedCall(stats, failed, send, messages, { tools: input.mode === "chat" && !input.nudge ? tools : undefined });
     const { content, toolCalls } = first.reply;
 
     if (toolCalls.length) {
@@ -154,6 +154,7 @@ export default async function handler(req, res) {
     return finish(400, { error, code: "bad_request" });
   }
   stats.mode = input.mode;
+  if (input.nudge) stats.nudge = true;
 
   try {
     const { text, speech, memory } = await generateReply(input, stats, send);

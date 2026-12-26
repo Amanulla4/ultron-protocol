@@ -9,6 +9,7 @@ const WAVE = [10, 24, 14, 40, 56, 30, 64, 36, 50, 20, 32, 12];
 const KINDS = {
   chat: { label: "Ultron ne kaha", path: "/chat" },
   roast: { label: "Ultron ka roast", path: "/roast" },
+  battle: { label: "Ultron ki roast battle", path: "/battle" },
   predict: { label: "Ultron ki bhavishyavaani", path: "/predict" },
   origin: { label: "Mera villain origin", path: "/origin" },
 };
@@ -38,11 +39,12 @@ function wrap(ctx, text, maxWidth) {
   return lines;
 }
 
-// Largest font size at which the whole text fits between the header and the footer.
+// Largest font size at which the whole text fits between the header and the footer. An empty
+// line separates paragraphs.
 function fitText(ctx, text, maxWidth, maxHeight) {
   for (let size = 60; ; size -= 2) {
     ctx.font = `500 ${size}px ${DISPLAY}`;
-    const lines = wrap(ctx, text, maxWidth);
+    const lines = text.split(/\n\s*/).flatMap((part, i) => [...(i ? [""] : []), ...wrap(ctx, part, maxWidth)]);
     const lineHeight = Math.round(size * 1.35);
     const maxLines = Math.floor(maxHeight / lineHeight);
     if (lines.length <= maxLines) return { lines, lineHeight };
@@ -57,7 +59,7 @@ function fitText(ctx, text, maxWidth, maxHeight) {
 const loadFont = (family) =>
   document.fonts.load(family.startsWith("italic") ? family.replace("italic", "italic 500 40px") : `500 40px ${family}`);
 
-async function createCard(text, kind) {
+async function createCard(text, kind, title) {
   // Canvas does not wait for web fonts by itself. Falls back to system fonts if they fail.
   await Promise.race([
     Promise.all([DISPLAY, `italic ${DISPLAY}`, SANS].map(loadFont)).catch(() => {}),
@@ -82,7 +84,15 @@ async function createCard(text, kind) {
   ctx.fillText(KINDS[kind].label, EDGE, 140);
   WAVE.forEach((height, i) => ctx.fillRect(SIZE - EDGE - (WAVE.length - i) * 14 + 7, 126 - height / 2, 7, height));
 
-  const top = 220;
+  if (title) {
+    ctx.fillStyle = "#f1f2f3";
+    let size = 64;
+    do ctx.font = `500 ${size}px ${DISPLAY}`;
+    while (ctx.measureText(title).width > SIZE - EDGE * 2 && (size -= 2) > 24);
+    ctx.fillText(title, EDGE, 240, SIZE - EDGE * 2);
+  }
+
+  const top = title ? 290 : 220;
   const bottom = SIZE - 200;
   const { lines, lineHeight } = fitText(ctx, text.trim(), SIZE - EDGE * 2, bottom - top);
   ctx.fillStyle = "#f1f2f3";
@@ -117,15 +127,15 @@ function saveFile(file) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-export async function downloadCard(text, kind) {
-  saveFile(await createCard(text, kind));
+export async function downloadCard(text, kind, title) {
+  saveFile(await createCard(text, kind, title));
 }
 
 // Opens the share sheet with the card where the browser supports it, otherwise copies
 // the text and link. Resolves with "shared", "copied" or "cancelled".
-export async function shareCard(text, kind) {
+export async function shareCard(text, kind, title) {
   const link = `https://${SITE}${KINDS[kind].path}`;
-  const file = await createCard(text, kind);
+  const file = await createCard(text, kind, title);
   if (navigator.canShare?.({ files: [file] })) {
     try {
       await navigator.share({ files: [file], text: link });
@@ -135,6 +145,6 @@ export async function shareCard(text, kind) {
       // Any other failure falls through to copying.
     }
   }
-  await navigator.clipboard.writeText(`"${text}"\n\n${link}`);
+  await navigator.clipboard.writeText(`${title ? `${title}\n\n` : ""}"${text}"\n\n${link}`);
   return "copied";
 }

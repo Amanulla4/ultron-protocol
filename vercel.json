@@ -1,5 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "trailingSlash": false,
-  "rewrites": [{ "source": "/:mode(chat|roast|predict|origin)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/:mode(chat|roast|battle|predict|origin)", "destination": "/index.html" }]
 }

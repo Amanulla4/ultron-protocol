@@ -1,4 +1,4 @@
-export const MODES = ["chat", "roast", "predict", "origin"];
+export const MODES = ["chat", "roast", "predict", "origin", "battle"];
 
 export const LIMITS = {
   message: 1000,
@@ -70,6 +70,20 @@ function cleanMemory(memory) {
   };
 }
 
+// The two people in a roast battle. Each needs a name or a photo, so there is something to go on.
+function cleanPlayers(players) {
+  if (!Array.isArray(players) || players.length !== 2) throw new BadRequest("players must be a list of two");
+  return players.map((player) => {
+    const clean = {
+      name: text(player?.name, "name", { max: LIMITS.name, required: false }),
+      fact: text(player?.fact, "fact", { max: LIMITS.fact, required: false }),
+      image: photo(player?.image),
+    };
+    if (!clean.name && !clean.image) throw new BadRequest("each player needs a name or an image");
+    return clean;
+  });
+}
+
 // Returns only the fields the given mode uses. Throws BadRequest on anything invalid.
 export function validateBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -85,11 +99,16 @@ export function validateBody(body) {
     };
   }
 
-  const clean = { mode: body.mode, message: text(body.message, "message", { max: LIMITS.message }) };
+  if (body.mode === "battle") return { mode: body.mode, players: cleanPlayers(body.players) };
+
+  // With `nudge` there is no message: the user has gone quiet and Ultron speaks first.
+  const nudge = body.mode === "chat" && body.nudge === true;
+  const clean = { mode: body.mode, message: nudge ? "" : text(body.message, "message", { max: LIMITS.message }) };
   if (body.mode === "chat") {
     clean.history = cleanHistory(body.history);
     clean.memory = cleanMemory(body.memory);
-    clean.image = photo(body.image);
+    if (nudge) clean.nudge = true;
+    else clean.image = photo(body.image);
   }
   return clean;
 }

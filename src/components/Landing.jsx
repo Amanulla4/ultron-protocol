@@ -4,7 +4,7 @@ import { playPulse, playBlip } from "../utils/sounds";
 import { install, useInstall } from "../utils/install";
 import { PRIMARY } from "./styles";
 
-export default function Landing({ onEnterChat, onEnterRoast, onEnterPredict, onEnterOrigin }) {
+export default function Landing({ onEnterChat, onEnterRoast, onEnterBattle, onEnterPredict, onEnterOrigin }) {
   const installWay = useInstall();
   const [showSteps, setShowSteps] = useState(false);
 
@@ -19,6 +19,7 @@ export default function Landing({ onEnterChat, onEnterRoast, onEnterPredict, onE
 
   const modes = [
     ["Roast", "Naam batao, baaki main dekh lunga", onEnterRoast],
+    ["Battle", "Tum ya tumhara dost, bachega ek", onEnterBattle],
     ["Future", "Tumhara goal, mera faisla", onEnterPredict],
     ["Origin", "Tum villain kaise bane", onEnterOrigin],
   ];

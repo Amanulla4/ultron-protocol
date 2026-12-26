@@ -5,6 +5,7 @@ const TITLES = {
   "/": "Ultron Protocol",
   "/chat": "Chat | Ultron Protocol",
   "/roast": "Roast Me | Ultron Protocol",
+  "/battle": "Roast Battle | Ultron Protocol",
   "/predict": "Ultron Predicts | Ultron Protocol",
   "/origin": "Villain Origin | Ultron Protocol",
 };

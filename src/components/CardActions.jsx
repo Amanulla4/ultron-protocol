@@ -6,7 +6,7 @@ import { speakText } from "../utils/speak";
 const NOTES = { copied: "Text aur link copy ho gaya" };
 const FAILED = "Card nahi ban paya, dobara try karo";
 
-export default function CardActions({ text, answer, kind, compact = false }) {
+export default function CardActions({ text, answer, kind, title, compact = false }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
@@ -20,7 +20,7 @@ export default function CardActions({ text, answer, kind, compact = false }) {
     if (busy) return;
     setBusy(true);
     try {
-      setNote(NOTES[await action(text, kind)] || "");
+      setNote(NOTES[await action(text, kind, title)] || "");
     } catch {
       setNote(FAILED);
     } finally {

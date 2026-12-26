@@ -6,8 +6,8 @@ import ErrorNote from "./ErrorNote";
 import Waveform from "./Waveform";
 import { reveal } from "../utils/reveal";
 
-// Shared layout of the Roast, Future and Origin screens. `children` is the form.
-export default function ModeScreen({ kind, title, intro, onBack, reply, onRetry, extra, children }) {
+// Shared layout of the Roast, Battle, Future and Origin screens. `children` is the form.
+export default function ModeScreen({ kind, title, intro, onBack, reply, onRetry, cardTitle, extra, children }) {
   const { reply: text, answer, error, loading } = reply;
 
   return (
@@ -31,13 +31,13 @@ export default function ModeScreen({ kind, title, intro, onBack, reply, onRetry,
 
         {text && (
           <section ref={reveal} className="mt-10 border-t border-line pt-8">
-            <p className="font-display text-2xl leading-snug break-words text-bright sm:text-[1.75rem]">
+            <p className="font-display text-2xl leading-snug break-words whitespace-pre-line text-bright sm:text-[1.75rem]">
               {text}
               {!answer && <Caret />}
             </p>
             {answer && (
               <div ref={reveal}>
-                <CardActions text={text} answer={answer} kind={kind} />
+                <CardActions text={text} answer={answer} kind={kind} title={cardTitle} />
                 {extra}
               </div>
             )}
