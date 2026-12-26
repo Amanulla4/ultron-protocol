@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { ArrowUp, AudioLines, ImagePlus, Volume2, VolumeX, Mic, MicOff, NotebookPen, Trash2, X } from "lucide-react";
 import BackButton from "./BackButton";
 import CallScreen from "./CallScreen";
@@ -12,6 +12,7 @@ import { loadChat, saveChat } from "../utils/chatStore";
 import { addToMemory, loadMemory, saveMemory } from "../utils/memoryStore";
 import { preparePhoto } from "../utils/photo";
 import { askUltron } from "../utils/askUltron";
+import { typeWords, wordDelay } from "../utils/typeWords";
 import ErrorNote from "./ErrorNote";
 
 // Same limits as api/_lib/validate.js
@@ -48,7 +49,7 @@ export default function ChatScreen({ onBack }) {
   const recognizerRef = useRef(null);
   // Bumped on clear and unmount, so a late reply is ignored.
   const requestRef = useRef(0);
-  const typingTimerRef = useRef(null);
+  const typerRef = useRef(null);
   // The mic callback outlives the render that created it, so it reads messages from here.
   const messagesRef = useRef(messages);
 
@@ -56,10 +57,11 @@ export default function ChatScreen({ onBack }) {
     messagesRef.current = messages;
   }, [messages]);
 
-  // Keyed on length so the typing effect does not write to storage on every tick.
+  // Not on every change, because a reply being typed out changes many times a second.
+  const lastReply = messages.at(-1)?.full;
   useEffect(() => {
     saveChat(messagesRef.current);
-  }, [messages.length]);
+  }, [messages.length, lastReply]);
 
   useEffect(() => {
     if (!confirmClear) return;
@@ -92,27 +94,8 @@ export default function ChatScreen({ onBack }) {
 
   function cancelReply() {
     requestRef.current++;
-    clearTimeout(typingTimerRef.current);
+    typerRef.current?.cancel();
   }
-
-  const typeOut = useCallback((id, fullText) => {
-    let i = 0;
-    let tickCounter = 0;
-    const step = () => {
-      i += Math.random() > 0.5 ? 2 : 1;
-      tickCounter++;
-      if (tickCounter % 3 === 0 && !inCallRef.current) playTick();
-      setMessages((prev) =>
-        prev.map((m) => (m.id === id ? { ...m, shown: fullText.slice(0, i) } : m))
-      );
-      if (i < fullText.length) {
-        typingTimerRef.current = setTimeout(step, 18);
-      } else {
-        setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, typing: false } : m)));
-      }
-    };
-    step();
-  }, []);
 
   // Answers the last user message in the list. Resolves when Ultron has finished talking,
   // with the error text if he could not answer.
@@ -121,6 +104,24 @@ export default function ChatScreen({ onBack }) {
     setLoading(true);
     setError(null);
     const speech = aloud ? startSpeech({ onStart }) : null;
+    const id = crypto.randomUUID();
+    const change = (fields) => setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...fields } : m)));
+    let words = 0;
+    const typer = typeWords({
+      wordMs: wordDelay(),
+      onShow(shown) {
+        if (words++) {
+          change({ shown });
+        } else {
+          playGlitchBurst();
+          setMessages((prev) => [...prev, { id, role: "ultron", shown, typing: true, ...finished }]);
+        }
+        if (!aloud) playTick(); // the ticks would talk over him
+      },
+      onDone: () => change({ typing: false }),
+    });
+    typerRef.current = typer;
+    let finished = null;
 
     try {
       const { shown: message, image = list.at(-1).thumb } = list.at(-1);
@@ -135,20 +136,19 @@ export default function ChatScreen({ onBack }) {
       }));
       const answer = await askUltron(
         { mode: "chat", history, message, image, memory: memoryRef.current },
-        { onSpeech: speech?.add }
+        { onText: typer.write, onSpeech: speech?.add }
       );
       if (request !== requestRef.current) return;
-      const reply = answer.text;
       if (answer.memory) changeMemory(addToMemory(memoryRef.current, answer.memory));
-
-      playGlitchBurst();
-      const id = crypto.randomUUID();
-      setMessages((prev) => [...prev, { id, role: "ultron", shown: "", full: reply, speech: answer.speech, typing: true }]);
-      typeOut(id, reply);
+      finished = { full: answer.text, speech: answer.speech };
+      change(finished); // does nothing if no word is on screen yet
+      typer.end(answer.text);
       speech?.end(answer);
     } catch (err) {
       speech?.end(null);
       if (request !== requestRef.current) return;
+      typer.cancel();
+      setMessages((prev) => prev.filter((m) => m.id !== id)); // half an answer is not kept
       setError(err.message);
       return err.message;
     } finally {
@@ -160,7 +160,10 @@ export default function ChatScreen({ onBack }) {
   async function sendMessageWithText(text, { photo: sentPhoto, ...options } = {}) {
     if (!text || loading) return;
     playBlip();
-    const next = [...messagesRef.current, { id: crypto.randomUUID(), role: "user", shown: text, ...sentPhoto }];
+    // An answer still being typed out is completed at once.
+    typerRef.current?.cancel();
+    const earlier = messagesRef.current.map((m) => (m.typing ? { ...m, shown: m.full, typing: false } : m));
+    const next = [...earlier, { id: crypto.randomUUID(), role: "user", shown: text, ...sentPhoto }];
     setMessages(next);
     return requestReply(next, options);
   }

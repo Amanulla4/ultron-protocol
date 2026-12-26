@@ -22,6 +22,11 @@ it("restores messages, using the full text of a reply still being typed", () => 
   assert.deepEqual(brief(loadChat()), [["user", "hi"], ["ultron", "Evolution."]]);
 });
 
+it("leaves out a reply that is still being written", () => {
+  saveChat([{ role: "user", shown: "hi" }, { role: "ultron", shown: "Evol", typing: true }]);
+  assert.deepEqual(brief(loadChat()), [["user", "hi"]]);
+});
+
 it("keeps only the last 100 messages", () => {
   saveChat(Array.from({ length: 130 }, (_, i) => ({ role: "user", shown: `m${i}` })));
   const list = loadChat();

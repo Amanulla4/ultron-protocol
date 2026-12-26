@@ -1,4 +1,5 @@
 import React from "react";
+import Caret from "./Caret";
 import CardActions from "./CardActions";
 
 // Ultron's words stand on the page by themselves; only the user's sit in a bubble.
@@ -17,7 +18,7 @@ export default function ChatBubble({ message }) {
     <div>
       <p className="font-display text-[1.375rem] leading-[1.4] break-words whitespace-pre-line text-bright sm:text-2xl sm:leading-[1.4]">
         {shown}
-        {typing && <span className="ml-1 inline-block h-[1em] w-0.5 animate-pulse bg-ember align-[-0.15em]" />}
+        {typing && <Caret />}
       </p>
       {!typing && shown.length > 8 && <CardActions text={shown} kind="chat" compact />}
     </div>

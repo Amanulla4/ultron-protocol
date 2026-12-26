@@ -1,5 +1,6 @@
 import React from "react";
 import BackButton from "./BackButton";
+import Caret from "./Caret";
 import CardActions from "./CardActions";
 import ErrorNote from "./ErrorNote";
 import Waveform from "./Waveform";
@@ -30,9 +31,16 @@ export default function ModeScreen({ kind, title, intro, onBack, reply, onRetry,
 
         {text && (
           <section ref={reveal} className="mt-10 border-t border-line pt-8">
-            <p className="font-display text-2xl leading-snug break-words text-bright sm:text-[1.75rem]">{text}</p>
-            <CardActions text={text} answer={answer} kind={kind} />
-            {extra}
+            <p className="font-display text-2xl leading-snug break-words text-bright sm:text-[1.75rem]">
+              {text}
+              {!answer && <Caret />}
+            </p>
+            {answer && (
+              <div ref={reveal}>
+                <CardActions text={text} answer={answer} kind={kind} />
+                {extra}
+              </div>
+            )}
           </section>
         )}
       </div>

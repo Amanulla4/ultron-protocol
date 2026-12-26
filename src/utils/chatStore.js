@@ -28,8 +28,9 @@ export function saveChat(messages) {
       localStorage.removeItem(KEY);
       return;
     }
-    // `full` is the whole reply even while it is still being typed out on screen.
-    const saved = messages.slice(-MAX_MESSAGES).map((m) => ({ role: m.role, text: m.full || m.shown, speech: m.speech || undefined, thumb: m.thumb }));
+    // `full` is the whole reply even while it is still being typed out on screen. A reply
+    // without it is still being written, and is not kept half done.
+    const saved = messages.filter((m) => !m.typing || m.full).slice(-MAX_MESSAGES).map((m) => ({ role: m.role, text: m.full || m.shown, speech: m.speech || undefined, thumb: m.thumb }));
     localStorage.setItem(KEY, JSON.stringify(saved));
   } catch {
     // The chat still works, it just will not be there next time.
