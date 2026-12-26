@@ -36,8 +36,9 @@ async function* readLines(body) {
 }
 
 // While the answer is being written, `onText` gets everything to show so far and `onSpeech`
-// gets each part to speak as { say, token }. Resolves with { text, speech, parts }: what to
-// show, the same words written for a Hindi voice (can be null), and all parts to speak.
+// gets each part to speak as { say, token }. Resolves with { text, speech, memory, parts }:
+// what to show, the same words written for a Hindi voice (can be null), what to remember
+// about the user (can be null), and all parts to speak.
 // Rejects with an Error whose message is ready to show the user.
 export async function askUltron(payload, { onText, onSpeech } = {}) {
   let res;
@@ -61,7 +62,7 @@ export async function askUltron(payload, { onText, onSpeech } = {}) {
         onSpeech?.(event);
       } else if (event.done) {
         if (!event.text) throw fail("empty");
-        return { text: event.text, speech: event.speech || null, parts };
+        return { text: event.text, speech: event.speech || null, memory: event.memory || null, parts };
       } else if (event.text) {
         onText?.(event.text);
       }

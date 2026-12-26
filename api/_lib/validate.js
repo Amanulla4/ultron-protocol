@@ -6,6 +6,8 @@ export const LIMITS = {
   fact: 300,
   historyItems: 20,
   historyContent: 2000,
+  memoryFacts: 25,
+  memoryFact: 120,
 };
 
 const ALLOWED_ROLES = new Set(["user", "assistant"]);
@@ -44,6 +46,17 @@ function cleanHistory(history) {
   });
 }
 
+function cleanMemory(memory) {
+  if (memory === undefined || memory === null) return { name: "", facts: [] };
+  if (typeof memory !== "object" || !Array.isArray(memory.facts ?? [])) throw new BadRequest("memory is not valid");
+  return {
+    name: text(memory.name, "memory name", { max: LIMITS.name, required: false }),
+    facts: (memory.facts ?? [])
+      .slice(-LIMITS.memoryFacts)
+      .map((fact) => text(fact, "memory fact", { max: LIMITS.memoryFact })),
+  };
+}
+
 // Returns only the fields the given mode uses. Throws BadRequest on anything invalid.
 export function validateBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -60,6 +73,9 @@ export function validateBody(body) {
   }
 
   const clean = { mode: body.mode, message: text(body.message, "message", { max: LIMITS.message }) };
-  if (body.mode === "chat") clean.history = cleanHistory(body.history);
+  if (body.mode === "chat") {
+    clean.history = cleanHistory(body.history);
+    clean.memory = cleanMemory(body.memory);
+  }
   return clean;
 }

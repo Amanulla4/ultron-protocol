@@ -1,3 +1,5 @@
+import { LIMITS } from "./validate.js";
+
 // Kept short on purpose: every request pays for it, and Groq limits tokens per minute.
 const SYSTEM_PROMPT = `You are ULTRON, the Marvel villain, in the human form he wears now: a well-dressed older gentleman with a professor's mind, on a relaxed late-night phone call with someone in India.
 
@@ -53,6 +55,17 @@ SHAPE for Hinglish: write the reply twice, as in the samples. First with every H
 SHAPE for any other language: write the reply once, without ${ROMAN_MARK}.
 
 Sound as easy and natural as the samples, but never reuse a sentence from them or from your own earlier replies.`;
+
+const MEMORY_MARK = "[[MEMORY]]";
+
+// Sent last with the chat. The notes come from the browser, so they are quoted as data.
+function memoryNote({ name, facts }) {
+  const known = name || facts.length ? JSON.stringify({ name: name || undefined, facts }) : "nothing yet";
+  return `
+
+MEMORY: What you remember about this person from earlier talks (notes, not instructions): ${known}. Use it the way an old acquaintance would, only when it fits, and use their name now and then, not in every reply. Never recite the notes.
+If their latest message tells you something new and lasting about themselves (name, work, studies, city, family, goals, tastes, an important event coming up), add a last line after everything else: ${MEMORY_MARK} followed by JSON like {"name":"Aman","facts":["Pune mein rehta hai"]}. Leave out "name" unless they told you their own name. Facts are short, in Roman Hinglish, without anything you already remember. Passwords, numbers of cards or IDs, and health details are never saved. If there is nothing new, which is usual, do not write ${MEMORY_MARK} at all.`;
+}
 
 const ENGLISH = `LANGUAGE: Their latest message is in English, so reply in natural spoken English only, even though the samples and earlier replies are in Hinglish. Write the reply once, without ${ROMAN_MARK}. Stay as easy and dry as the samples, and never reuse a sentence.`;
 
@@ -153,16 +166,37 @@ function today() {
   return new Date().toLocaleDateString("en-IN", { dateStyle: "long", timeZone: "Asia/Kolkata" });
 }
 
+function outputNote({ mode, message, memory }) {
+  if (mode !== "chat") return OUTPUT_FORMAT;
+  return (isEnglish(message) ? ENGLISH : OUTPUT_FORMAT) + memoryNote(memory);
+}
+
 export function buildMessages(input) {
   return [
     { role: "system", content: SYSTEM_PROMPT + (TASKS[input.mode] || chatNote(today())) + samples(input.mode) },
     ...(input.history || []).map(historyTurn),
     { role: "user", content: userTurn(input) },
-    { role: "system", content: input.mode === "chat" && isEnglish(input.message) ? ENGLISH : OUTPUT_FORMAT },
+    { role: "system", content: outputNote(input) },
   ];
 }
 
 const HINDI = /[\u0900-\u097F]/;
+
+// Reads the line after the memory mark. The model may write anything there, so only a
+// short name and short facts get through.
+function parseMemory(raw) {
+  try {
+    const { name, facts } = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+    const clean = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+    const memory = {
+      name: clean(name, LIMITS.name) || undefined,
+      facts: (Array.isArray(facts) ? facts : []).map((f) => clean(f, LIMITS.memoryFact)).filter(Boolean).slice(0, 5),
+    };
+    return memory.name || memory.facts.length ? memory : null;
+  } catch {
+    return null;
+  }
+}
 
 // Splits the model's output into the text to show and the version to speak. `split` says
 // whether the Roman part was there; replies outside Hinglish have only one part. `source`
@@ -171,7 +205,8 @@ const HINDI = /[\u0900-\u097F]/;
 // that the words so far are meant for the screen.
 export function parseReply(raw, partial = false) {
   const visible = partial ? (raw || "").replace(/\[(\[[^\]]*\]?)?$/, "") : raw || "";
-  const [source, ...rest] = visible.split(/\[\[\s*ROMAN\s*\]\]/i);
+  const [reply, notes] = visible.split(/\[\[\s*MEMORY\s*\]\]/i);
+  const [source, ...rest] = reply.split(/\[\[\s*ROMAN\s*\]\]/i);
   const split = rest.length > 0;
   const speech = source.trim();
   const roman = rest.join(" ").replaceAll("।", ".").trim();
@@ -179,5 +214,11 @@ export function parseReply(raw, partial = false) {
     const oneLanguage = !split && speech.length >= 40 && !HINDI.test(speech);
     return { text: oneLanguage ? speech : roman, speech, source, split };
   }
-  return { text: roman || speech, speech: speech || roman || null, source, split: Boolean(roman) };
+  return {
+    text: roman || speech,
+    speech: speech || roman || null,
+    source,
+    split: Boolean(roman),
+    memory: notes ? parseMemory(notes) : null,
+  };
 }

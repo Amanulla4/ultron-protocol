@@ -12,7 +12,9 @@ Live: https://ultron-protocol.vercel.app
 | Villain Origin | `/origin` | An origin story from four answers |
 
 Results can be shared or downloaded as an image card. Chat history is stored only in the
-visitor's browser, and the delete button in the chat header clears it.
+visitor's browser, and the delete button in the chat header clears it. So is what Ultron
+remembers about the visitor (name and facts from the chat), which the notebook button shows
+and deletes. Both are sent along with each chat message, because the server keeps nothing.
 
 ## Stack
 
@@ -21,7 +23,7 @@ visitor's browser, and the delete button in the chat header clears it.
 - [Gemini](https://ai.google.dev/gemini-api/docs) running `gemini-3.5-flash-lite`, then `gemini-3.6-flash`, when `GEMINI_API_KEY` is set. On its free tier, Google may use the messages to improve its products
 - [Groq](https://console.groq.com/docs/models) running `qwen/qwen3.8-27b`, then `openai/gpt-oss-120b`, when Gemini is not set up or fails
 - [Tavily](https://tavily.com) for web search in chat mode
-- [Fish Audio](https://docs.fish.audio) `s3-pro-free` for the voice, optional. It is free under fair-use
+- [Fish Audio](https://docs.fish.audio) `s2.1-pro-free` for the voice, optional. It is free under fair-use
   limits and meant for testing, so the app falls back to the browser's voice when it fails
 
 ## Run it locally
@@ -79,7 +81,8 @@ Success is a stream with one JSON object per line (`application/x-ndjson`):
   with `{ "speech": say, "token": token }` streams it back as raw 16-bit mono samples at
   32 kHz. `token` is `null` when no voice is set up.
 - `{ "text" }`: everything to show so far.
-- `{ "done": true, "text", "speech", "model" }`: the finished answer.
+- `{ "done": true, "text", "speech", "memory", "model" }`: the finished answer. In chat,
+  `memory` can hold a new `name` and new `facts` to remember, otherwise it is `null`.
 
 The voice parts come first, so Ultron can start talking before the answer is finished.
 A failure after the first line is sent as a last line with `error` and `code`. Any earlier

@@ -4,6 +4,11 @@ const STREAM_TIMEOUT_MS = 15_000; // for the rest of a reply once its first word
 const TAVILY_TIMEOUT_MS = 8_000;
 const FISH_TIMEOUT_MS = 20_000;
 
+// The newer `s3-pro-free` made people wait 8 to 13 seconds for the first sound; this one
+// starts within a second. Check the spelling when changing it: Fish Audio serves unknown
+// names with its paid model.
+const VOICE_MODEL = "s2.1-pro-free";
+
 // Raw 16-bit mono samples, which the browser can play while the rest is still coming.
 // The same rate is set in src/utils/pcm.js.
 const VOICE_SAMPLE_RATE = 32_000;
@@ -216,7 +221,7 @@ export async function tavilySearch(query) {
 export async function* fishSpeech(text) {
   try {
     const res = await request("https://api.fish.audio/v1/tts", {
-      headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: "s2.1-pro-free" },
+      headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: VOICE_MODEL },
       body: {
         text,
         reference_id: process.env.FISH_VOICE_ID || DEFAULT_VOICE,

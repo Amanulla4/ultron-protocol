@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useUltronReply } from "../utils/useUltronReply";
+import { loadMemory } from "../utils/memoryStore";
 import { playBlip } from "../utils/sounds";
 import ModeScreen from "./ModeScreen";
 import { FIELD, PRIMARY } from "./styles";
@@ -14,7 +15,7 @@ const QUESTIONS = [
 export default function OriginMode({ onBack }) {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState({});
-  const [current, setCurrent] = useState("");
+  const [current, setCurrent] = useState(() => loadMemory().name);
   const reply = useUltronReply();
   const { reply: story, error, loading, ask } = reply;
 

@@ -1,12 +1,14 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { ArrowUp, Volume2, VolumeX, Mic, MicOff, Trash2 } from "lucide-react";
+import { ArrowUp, Volume2, VolumeX, Mic, MicOff, NotebookPen, Trash2 } from "lucide-react";
 import BackButton from "./BackButton";
 import ChatBubble from "./ChatBubble";
+import MemoryPanel from "./MemoryPanel";
 import Waveform from "./Waveform";
 import { startSpeech, stopSpeaking } from "../utils/speak";
 import { playBlip, playGlitchBurst, playTick } from "../utils/sounds";
 import { createRecognizer } from "../utils/listen";
 import { loadChat, saveChat } from "../utils/chatStore";
+import { addToMemory, loadMemory, saveMemory } from "../utils/memoryStore";
 import { askUltron } from "../utils/askUltron";
 import ErrorNote from "./ErrorNote";
 
@@ -28,6 +30,9 @@ export default function ChatScreen({ onBack }) {
   const [voiceOn, setVoiceOn] = useState(true);
   const [listening, setListening] = useState(false);
   const [micSupported, setMicSupported] = useState(true);
+  const [memory, setMemory] = useState(loadMemory);
+  const [memoryOpen, setMemoryOpen] = useState(false);
+  const memoryRef = useRef(memory);
   const scrollRef = useRef(null);
   const voiceOnRef = useRef(true);
   const recognizerRef = useRef(null);
@@ -69,6 +74,12 @@ export default function ChatScreen({ onBack }) {
     };
   }, []);
 
+  function changeMemory(next) {
+    memoryRef.current = next;
+    setMemory(next);
+    saveMemory(next);
+  }
+
   function cancelReply() {
     requestRef.current++;
     clearTimeout(typingTimerRef.current);
@@ -107,11 +118,12 @@ export default function ChatScreen({ onBack }) {
         speech: m.speech?.slice(0, HISTORY_CHARS),
       }));
       const answer = await askUltron(
-        { mode: "chat", history, message: list.at(-1).shown },
+        { mode: "chat", history, message: list.at(-1).shown, memory: memoryRef.current },
         { onSpeech: speech?.add }
       );
       if (request !== requestRef.current) return;
       const reply = answer.text;
+      if (answer.memory) changeMemory(addToMemory(memoryRef.current, answer.memory));
 
       playGlitchBurst();
       const id = crypto.randomUUID();
@@ -191,9 +203,20 @@ export default function ChatScreen({ onBack }) {
       <header className="mx-auto flex w-full max-w-2xl items-center gap-1 px-5 py-3">
         <BackButton onBack={onBack} />
         <h1 className="mr-auto font-display text-2xl text-bright">Ultron</h1>
-        <div className="mr-2">
+        <div className="mr-1 ml-2 min-w-0 overflow-hidden">
           <Waveform thinking={loading} />
         </div>
+        <button
+          onClick={() => {
+            playBlip();
+            setMemoryOpen(true);
+          }}
+          className="grid size-11 shrink-0 place-items-center rounded-full text-mute transition-colors hover:text-bright"
+          title="Ultron ko kya yaad hai"
+          aria-label="Ultron ko kya yaad hai"
+        >
+          <NotebookPen size={18} />
+        </button>
         {messages.length > 0 && (
           <button
             onClick={clearChat}
@@ -243,6 +266,8 @@ export default function ChatScreen({ onBack }) {
           )}
         </div>
       </div>
+
+      {memoryOpen && <MemoryPanel memory={memory} onChange={changeMemory} onClose={() => setMemoryOpen(false)} />}
 
       {!micSupported && (
         <p className="px-6 pb-2 text-center text-sm text-mute">Is browser mein mic nahi chalta. Chrome mein try karo.</p>

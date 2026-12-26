@@ -62,9 +62,9 @@ export function createReplyStream(send) {
     // Returns the finished reply. A reply that was cut off before the Roman part counts as
     // empty, so it can be retried, but only while the browser has received nothing.
     end(cutOff) {
-      if (cutOff && !sent && !parseReply(raw).split) return { text: "", speech: null };
-      const { text, speech } = update(true);
-      return { text, speech };
+      if (cutOff && !sent && !parseReply(raw).split) return { text: "", speech: null, memory: null };
+      const { text, speech, memory } = update(true);
+      return { text, speech, memory };
     },
   };
 }

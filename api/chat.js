@@ -63,7 +63,7 @@ async function generateReply(input, stats, send) {
   const messages = buildMessages(input);
   const failed = new Map();
   let searchResults = "";
-  let result = { text: "", speech: null };
+  let result = { text: "" };
 
   try {
     const first = await trackedCall(stats, failed, send, messages, { tools: input.mode === "chat" ? tools : undefined });
@@ -99,7 +99,7 @@ async function generateReply(input, stats, send) {
 }
 
 // Answers with one JSON object per line: the events of createReplyStream, then
-// { done: true, text, speech }. A failure before the first event is a normal JSON error with
+// { done: true, text, speech, memory }. A failure before the first event is a normal JSON error with
 // its own status; a later one is a last line with { error, code }.
 export default async function handler(req, res) {
   const startedAt = Date.now();
@@ -156,9 +156,9 @@ export default async function handler(req, res) {
   stats.mode = input.mode;
 
   try {
-    const { text, speech } = await generateReply(input, stats, send);
+    const { text, speech, memory } = await generateReply(input, stats, send);
     // `model` lets a deploy be checked without opening the logs.
-    send({ done: true, text, speech, model: [stats.model, stats.fallback_reason].filter(Boolean).join("; ") });
+    send({ done: true, text, speech, memory, model: [stats.model, stats.fallback_reason].filter(Boolean).join("; ") });
     return finish(200, {});
   } catch (err) {
     const known = err instanceof UpstreamError;

@@ -1,11 +1,12 @@
 import React, { useState } from "react";
 import { useUltronReply } from "../utils/useUltronReply";
+import { loadMemory } from "../utils/memoryStore";
 import { playBlip } from "../utils/sounds";
 import ModeScreen from "./ModeScreen";
 import { FIELD, PRIMARY } from "./styles";
 
 export default function RoastMode({ onBack }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => loadMemory().name);
   const [fact, setFact] = useState("");
   const reply = useUltronReply();
 

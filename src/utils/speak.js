@@ -121,12 +121,16 @@ const recordings = new Map();
 const MAX_RECORDINGS = 12;
 
 async function download({ say, token }, feed) {
-  const res = await fetch("/api/speak", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ speech: say, token }),
-    signal: AbortSignal.timeout(25_000),
-  });
+  const request = () =>
+    fetch("/api/speak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ speech: say, token }),
+      signal: AbortSignal.timeout(25_000),
+    });
+  let res = await request();
+  // One lost part would end the whole speech, so it gets a second chance.
+  if (!res.ok && res.status !== 429) res = await request();
   if (!res.ok) throw new Error(`voice ${res.status}`);
   const toSamples = createSampleReader();
   const reader = res.body.getReader();
