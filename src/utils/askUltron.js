@@ -17,14 +17,31 @@ function fail(code, retryAfter) {
     const wait = retryAfter < 60 ? `${retryAfter} second` : `${Math.ceil(retryAfter / 60)} minute`;
     message = `Itni jaldi kya hai, insaan? ${wait} ruk kar try karo.`;
   }
-  return new Error(message);
+  return Object.assign(new Error(message), { ready: true });
 }
 
-// Resolves with { text, speech, voice }: what to show, the same words written for a
-// Hindi voice, and a token that lets /api/speak read them out. The last two can be null. Rejects with an Error whose message is ready to show the user.
-export async function askUltron(payload) {
+// The answer comes as one JSON object per line, see api/chat.js.
+async function* readLines(body) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    buffer += decoder.decode(value, { stream: !done });
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const line of lines) if (line) yield JSON.parse(line);
+    if (done) return;
+  }
+}
+
+// While the answer is being written, `onText` gets everything to show so far and `onSpeech`
+// gets each part to speak as { say, token }. Resolves with { text, speech, parts }: what to
+// show, the same words written for a Hindi voice (can be null), and all parts to speak.
+// Rejects with an Error whose message is ready to show the user.
+export async function askUltron(payload, { onText, onSpeech } = {}) {
   let res;
-  let data;
+  const parts = [];
   try {
     res = await fetch("/api/chat", {
       method: "POST",
@@ -32,14 +49,28 @@ export async function askUltron(payload) {
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    data = await res.json();
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      // The Vercel Firewall sends its own 429 body, without our error code.
+      throw fail(res.status === 429 ? "rate_limited" : data?.code || "server", data?.retryAfter);
+    }
+    for await (const event of readLines(res.body)) {
+      if (event.code) throw fail(event.code);
+      if (event.say) {
+        parts.push(event);
+        onSpeech?.(event);
+      } else if (event.done) {
+        if (!event.text) throw fail("empty");
+        return { text: event.text, speech: event.speech || null, parts };
+      } else if (event.text) {
+        onText?.(event.text);
+      }
+    }
   } catch (err) {
+    if (err.ready) throw err;
     if (err.name === "TimeoutError") throw fail("timeout");
-    if (res) throw fail(res.status === 429 ? "rate_limited" : "server"); // answered, but not with JSON
+    if (err instanceof SyntaxError) throw fail("server"); // answered, but not by our API
     throw fail("offline");
   }
-  // The Vercel Firewall sends its own 429 body, without our error code.
-  if (!res.ok) throw fail(res.status === 429 ? "rate_limited" : data?.code, data?.retryAfter);
-  if (!data?.text) throw fail("empty");
-  return { text: data.text, speech: data.speech || null, voice: data.voice || null };
+  throw fail("server"); // the answer stopped before its last line
 }

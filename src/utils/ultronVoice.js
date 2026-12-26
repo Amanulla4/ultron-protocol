@@ -1,8 +1,10 @@
-// Ultron in human form: a deep, unhurried voice with only a trace of the machine in it. `ctx` can be a live or an offline AudioContext. Returns the source to start.
-export function createUltronVoice(ctx, buffer, output = ctx.destination) {
-  const source = ctx.createBufferSource();
-  source.buffer = buffer;
-  source.playbackRate.value = 0.93; // a little over one semitone deeper
+// A little over one semitone deeper than the voice service makes it.
+export const ULTRON_SPEED = 0.93;
+
+// Ultron in human form: a deep, unhurried voice with only a trace of the machine in it.
+// Returns the node to play the voice into, and a function that takes it all down.
+export function createUltronVoice(ctx, output = ctx.destination) {
+  const source = ctx.createGain();
 
   const mix = ctx.createDynamicsCompressor(); // keeps the added layers from clipping
   const layer = (level, ...nodes) => {
@@ -40,10 +42,11 @@ export function createUltronVoice(ctx, buffer, output = ctx.destination) {
   volume.gain.value = 1.4;
   mix.connect(bass).connect(volume).connect(output);
 
-  source.addEventListener("ended", () => {
-    oscillator.stop();
-    // Let the metallic tail ring out before the nodes are dropped.
-    setTimeout(() => volume.disconnect(), 300);
-  });
-  return source;
+  return {
+    input: source,
+    close() {
+      oscillator.stop();
+      volume.disconnect();
+    },
+  };
 }

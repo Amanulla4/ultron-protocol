@@ -1,9 +1,10 @@
 import { getCtx } from "./sounds.js";
-import { createUltronVoice } from "./ultronVoice.js";
+import { VOICE_SAMPLE_RATE, createResampler, createSampleReader } from "./pcm.js";
+import { ULTRON_SPEED, createUltronVoice } from "./ultronVoice.js";
 
 let voicePromise = null;
-// Bumped on every speak and stop, so a voice list that loads late cannot start old speech.
-let current = 0;
+// Aborted by the next speech and by stop, so nothing that loads late can start old speech.
+let current = new AbortController();
 
 function loadVoices() {
   const synth = window.speechSynthesis;
@@ -72,32 +73,88 @@ export function splitForSpeech(text, max = 160) {
   return parts;
 }
 
-let playing = null;
-const audioCache = new Map();
+// Resolves with the promise, or with undefined as soon as the speech is stopped.
+const unlessStopped = (signal, promise) =>
+  new Promise((resolve, reject) => {
+    if (signal.aborted) return resolve();
+    signal.addEventListener("abort", () => resolve(), { once: true });
+    promise.then(resolve, reject);
+  });
 
-async function fetchPart(speech, token, part) {
+// A list that can be read from the start while it is still being filled.
+function createFeed() {
+  const items = [];
+  let ended = false;
+  let error = null;
+  let wake = () => {};
+  let changed = new Promise((resolve) => (wake = resolve));
+  const update = () => {
+    wake();
+    changed = new Promise((resolve) => (wake = resolve));
+  };
+  return {
+    push(item) {
+      items.push(item);
+      update();
+    },
+    end(reason = null) {
+      ended = true;
+      error = reason;
+      update();
+    },
+    async *read(signal) {
+      for (let i = 0; ; i++) {
+        while (i >= items.length && !ended && !signal.aborted) await unlessStopped(signal, changed);
+        if (signal.aborted) return;
+        if (i >= items.length) {
+          if (error) throw error;
+          return;
+        }
+        yield items[i];
+      }
+    },
+  };
+}
+
+// Recent parts, so "Phir se suno" does not use up the voice quota again.
+const recordings = new Map();
+const MAX_RECORDINGS = 12;
+
+async function download({ say, token }, feed) {
   const res = await fetch("/api/speak", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ speech, token, part }),
+    body: JSON.stringify({ speech: say, token }),
     signal: AbortSignal.timeout(25_000),
   });
   if (!res.ok) throw new Error(`voice ${res.status}`);
-  return getCtx().decodeAudioData(await res.arrayBuffer());
-}
-
-function loadParts(speech, { token, parts }) {
-  let loading = audioCache.get(token);
-  if (!loading) {
-    loading = Array.from({ length: parts }, (_, i) => fetchPart(speech, token, i));
-    // Each failure is handled where the part is played. A failed load is not kept.
-    loading.forEach((p) => p.catch(() => audioCache.delete(token)));
-    if (audioCache.size >= 5) audioCache.delete(audioCache.keys().next().value);
-    audioCache.set(token, loading);
+  const toSamples = createSampleReader();
+  const reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    feed.push(toSamples(value));
   }
-  return loading;
 }
 
+function getRecording(part) {
+  let feed = recordings.get(part.token);
+  if (!feed) {
+    feed = createFeed();
+    if (recordings.size >= MAX_RECORDINGS) recordings.delete(recordings.keys().next().value);
+    recordings.set(part.token, feed);
+    download(part, feed).then(
+      () => feed.end(),
+      (err) => {
+        recordings.delete(part.token);
+        feed.end(err);
+      }
+    );
+  }
+  return feed;
+}
+
+let playing = false;
 let analyser = null;
 
 // Everything he says passes through this on its way out, so the screen can draw it.
@@ -128,61 +185,133 @@ export function voiceLevels(count, time) {
   return null;
 }
 
-// Plays through the AudioContext the click sounds already unlocked, because phones block
-// a new <audio> element that starts after a network request.
-function playBuffer(audio) {
+const LEAD = 0.25; // seconds of sound to have ready before starting, against short stalls
+const PIECE = 0.1; // smallest piece worth its own audio node
+
+// Plays pieces of sound back to back. It uses the AudioContext the click sounds already
+// unlocked, because phones block a new <audio> element that starts after a network request.
+function createPlayer(signal) {
   const ctx = getCtx();
-  return new Promise((resolve) => {
-    playing = createUltronVoice(ctx, audio, getAnalyser(ctx));
-    const source = playing;
-    source.onended = () => {
-      if (playing === source) playing = null;
-      resolve();
-    };
-    playing.start();
+  const voice = createUltronVoice(ctx, getAnalyser(ctx));
+  let nextTime = 0;
+  let last = Promise.resolve();
+  signal.addEventListener("abort", () => {
+    playing = false;
+    voice.close();
   });
-}
 
-async function playServerVoice(speech, voice, id) {
-  const [first, ...rest] = loadParts(speech, voice);
-  const audio = await first; // a failure here falls back to the browser voice
-  if (id !== current) return;
-  await playBuffer(audio);
-  for (const part of rest) {
-    const next = await part.catch(() => null);
-    if (id !== current || !next) return;
-    await playBuffer(next);
+  function play(samples) {
+    if (!samples.length || signal.aborted) return;
+    const buffer = ctx.createBuffer(1, samples.length, ctx.sampleRate);
+    buffer.copyToChannel(samples, 0);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(voice.input);
+    if (nextTime < ctx.currentTime) nextTime = ctx.currentTime + LEAD;
+    source.start(nextTime);
+    nextTime += buffer.duration;
+    playing = true;
+    last = new Promise((resolve) => (source.onended = resolve));
   }
+
+  return {
+    async playRecording(feed) {
+      const resample = createResampler((VOICE_SAMPLE_RATE * ULTRON_SPEED) / ctx.sampleRate);
+      let waiting = [];
+      let length = 0;
+      const flush = () => {
+        const joined = new Float32Array(length);
+        waiting.reduce((at, piece) => (joined.set(piece, at), at + piece.length), 0);
+        waiting = [];
+        length = 0;
+        play(joined);
+      };
+      try {
+        for await (const samples of feed.read(signal)) {
+          const piece = resample(samples);
+          waiting.push(piece);
+          length += piece.length;
+          if (length >= PIECE * ctx.sampleRate) flush();
+        }
+      } finally {
+        flush();
+      }
+    },
+    async finish() {
+      await unlessStopped(signal, last);
+      if (signal.aborted) return;
+      playing = false;
+      setTimeout(voice.close, 300); // lets the metallic tail ring out
+    },
+  };
 }
 
-// Takes the answer from askUltron. Uses the server voice when there is one, and the
-// browser's own voice when there is not or it fails.
-export async function speakText({ text, speech, voice }) {
+// Starts speaking a reply that is still being written. Give each part to `add` as it comes
+// and the finished answer to `end` (or null if there is none). `finished` resolves when he
+// has stopped talking. The browser's own voice takes over if the server voice never starts.
+export function startSpeech() {
   stopSpeaking();
-  const id = current;
-  if (speech && voice) {
+  const { signal } = current;
+  const parts = createFeed();
+  let answer = null;
+  let count = 0;
+  let resolveEnd;
+  const ended = new Promise((resolve) => (resolveEnd = resolve));
+
+  async function run() {
+    let player = null;
     try {
-      await playServerVoice(speech, voice, id);
-      return;
+      for await (const recording of parts.read(signal)) {
+        if (!recording) break; // this part has no server voice
+        player ??= createPlayer(signal);
+        await player.playRecording(recording);
+      }
     } catch {
-      if (id !== current) return;
+      // A part did not load. What was already said has to do, unless nothing was.
     }
+    const started = playing;
+    await player?.finish();
+    if (started || signal.aborted) return;
+    await unlessStopped(signal, ended);
+    if (!signal.aborted && answer) await speakInBrowser(answer, signal);
   }
-  await speakInBrowser(text, speech, id);
+
+  return {
+    add(part) {
+      if (signal.aborted) return;
+      count++;
+      parts.push(part.token ? getRecording(part) : null);
+    },
+    end(finalAnswer) {
+      answer = finalAnswer;
+      if (!count) parts.push(null);
+      parts.end();
+      resolveEnd();
+    },
+    finished: run(),
+  };
+}
+
+// Says a finished answer from askUltron.
+export function speakText(answer) {
+  const speech = startSpeech();
+  answer.parts?.forEach(speech.add);
+  speech.end(answer);
+  return speech.finished;
 }
 
 // `speech` is the reply in Devanagari, which only a Hindi voice can read.
-async function speakInBrowser(text, speech, id) {
+async function speakInBrowser({ text, speech }, signal) {
   if (!("speechSynthesis" in window) || !text) return;
 
   const voices = await (voicePromise ??= loadVoices());
-  if (id !== current) return;
+  if (signal.aborted) return;
   if (!voices.length) voicePromise = null;
   const other = languageOf(text);
   const voice = other ? voices.find((v) => v.lang.toLowerCase().startsWith(other)) : pickVoice(voices);
   const words = speech && voice?.lang.toLowerCase().startsWith("hi") ? speech : text;
 
-  for (const part of splitForSpeech(words)) {
+  const spoken = splitForSpeech(words).map((part) => {
     const utterance = new SpeechSynthesisUtterance(part);
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || other || "en-IN";
@@ -190,12 +319,13 @@ async function speakInBrowser(text, speech, id) {
     utterance.pitch = 0.7;
     utterance.rate = 0.95;
     window.speechSynthesis.speak(utterance);
-  }
+    return new Promise((resolve) => (utterance.onend = utterance.onerror = resolve));
+  });
+  await unlessStopped(signal, Promise.all(spoken));
 }
 
 export function stopSpeaking() {
-  current++;
-  playing?.stop();
-  playing = null;
+  current.abort();
+  current = new AbortController();
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 }

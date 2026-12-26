@@ -1,10 +1,9 @@
 import dotenv from "dotenv";
 import { UpstreamError, fishSpeech } from "./_lib/upstream.js";
 import { isValidVoiceToken } from "./_lib/voiceToken.js";
-import { splitSpeech } from "./_lib/splitSpeech.js";
 import { checkRateLimit, clientIp } from "./_lib/rateLimit.js";
 
-// One reply takes up to 4 requests, so this allows more than the chat endpoint.
+// One reply takes up to about 5 requests, so this allows more than the chat endpoint.
 const LIMITS = [
   { ms: 60_000, max: 60 },
   { ms: 3_600_000, max: 480 },
@@ -38,24 +37,36 @@ export default async function handler(req, res) {
 
   let speech;
   let token;
-  let part;
   try {
-    ({ speech, token, part } = req.body || {}); // reading req.body throws on malformed JSON
+    ({ speech, token } = req.body || {}); // reading req.body throws on malformed JSON
   } catch {
     return fail(400, "bad_request");
   }
   if (!isValidVoiceToken(speech, token)) return fail(403, "bad_token");
-  const words = Number.isInteger(part) ? splitSpeech(speech)[part] : undefined;
-  if (!words) return fail(400, "bad_request");
 
+  let bytes = 0;
+  let firstByte = null;
   try {
-    const audio = await fishSpeech(words);
-    log(200, { characters: words.length });
-    res.setHeader("Content-Type", "audio/mpeg");
-    res.setHeader("Cache-Control", "no-store");
-    return res.status(200).send(audio);
+    for await (const audio of fishSpeech(speech)) {
+      if (!audio.length) continue;
+      if (firstByte === null) {
+        firstByte = Date.now() - startedAt;
+        res.status(200);
+        res.setHeader("Content-Type", "application/octet-stream");
+        res.setHeader("Cache-Control", "no-store, no-transform");
+      }
+      bytes += audio.length;
+      res.write(audio);
+    }
+    if (firstByte === null) throw new UpstreamError("empty", "no_audio");
+    log(200, { characters: speech.length, first_byte_ms: firstByte, bytes });
+    return res.end();
   } catch (err) {
     const known = err instanceof UpstreamError;
-    return fail(502, known ? err.code : "internal", known ? err.reason : err.name);
+    const reason = known ? err.reason : err.name;
+    if (firstByte === null) return fail(502, known ? err.code : "internal", reason);
+    // Some of it was already sent, so the connection is broken off to show it is incomplete.
+    log(502, { error: "cut_off", reason });
+    return res.destroy();
   }
 }

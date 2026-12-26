@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { askUltron } from "./askUltron";
-import { speakText, stopSpeaking } from "./speak";
+import { startSpeech, stopSpeaking } from "./speak";
 import { playGlitchBurst } from "./sounds";
 
 // One-shot request used by the Roast, Predict and Origin screens.
@@ -21,17 +21,18 @@ export function useUltronReply() {
 
   const ask = useCallback(async (payload) => {
     const request = ++requestRef.current;
-    stopSpeaking();
+    const speech = startSpeech();
     setAnswer(null);
     setError(null);
     setLoading(true);
     try {
-      const next = await askUltron(payload);
+      const next = await askUltron(payload, { onSpeech: speech.add });
       if (request !== requestRef.current) return;
       setAnswer(next);
       playGlitchBurst();
-      speakText(next);
+      speech.end(next);
     } catch (err) {
+      speech.end(null);
       if (request === requestRef.current) setError(err.message);
     } finally {
       if (request === requestRef.current) setLoading(false);

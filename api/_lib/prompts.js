@@ -162,11 +162,22 @@ export function buildMessages(input) {
   ];
 }
 
+const HINDI = /[\u0900-\u097F]/;
+
 // Splits the model's output into the text to show and the version to speak. `split` says
-// whether the Roman part was there; replies outside Hinglish have only one part.
-export function parseReply(raw) {
-  const [first, ...rest] = (raw || "").split(/\[\[\s*ROMAN\s*\]\]/i);
-  const speech = first.trim();
-  const text = rest.join(" ").replaceAll("।", ".").trim();
-  return { text: text || speech, speech: speech || text || null, split: Boolean(text) };
+// whether the Roman part was there; replies outside Hinglish have only one part. `source`
+// is the spoken version with its original spacing. With `partial` the output is still being
+// written, so an unfinished marker is hidden, and `text` stays empty until it is clear
+// that the words so far are meant for the screen.
+export function parseReply(raw, partial = false) {
+  const visible = partial ? (raw || "").replace(/\[(\[[^\]]*\]?)?$/, "") : raw || "";
+  const [source, ...rest] = visible.split(/\[\[\s*ROMAN\s*\]\]/i);
+  const split = rest.length > 0;
+  const speech = source.trim();
+  const roman = rest.join(" ").replaceAll("।", ".").trim();
+  if (partial) {
+    const oneLanguage = !split && speech.length >= 40 && !HINDI.test(speech);
+    return { text: oneLanguage ? speech : roman, speech, source, split };
+  }
+  return { text: roman || speech, speech: speech || roman || null, source, split: Boolean(roman) };
 }

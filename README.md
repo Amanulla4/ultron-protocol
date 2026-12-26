@@ -73,9 +73,17 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 Only the last 20 history items are used. Each `role` must be `user` or `assistant`, and
 each `content` can have up to 2000 characters.
 
-Success returns `{ "text", "speech", "voice" }`. `speech` is the same reply written for a
-Hindi voice, and `voice` is `{ token, parts }`, which lets
-`POST /api/speak` with `{ speech, token, part }` return each part as MP3. Both can be `null`. Errors return `{ "error": "...", "code": "..." }`:
+Success is a stream with one JSON object per line (`application/x-ndjson`):
+
+- `{ "say", "token" }`: the next part to speak, written for a Hindi voice. `POST /api/speak`
+  with `{ "speech": say, "token": token }` streams it back as raw 16-bit mono samples at
+  32 kHz. `token` is `null` when no voice is set up.
+- `{ "text" }`: everything to show so far.
+- `{ "done": true, "text", "speech", "model" }`: the finished answer.
+
+The voice parts come first, so Ultron can start talking before the answer is finished.
+A failure after the first line is sent as a last line with `error` and `code`. Any earlier
+failure is a normal JSON response with these errors:
 
 | Status | `code` | Meaning |
 | --- | --- | --- |
@@ -85,7 +93,7 @@ Hindi voice, and `voice` is `{ token, parts }`, which lets
 | 500 | `config`, `internal` | Missing API key, or an unexpected error |
 | 502 | `upstream`, `empty` | Groq failed, or returned no text twice |
 | 503 | `busy` | Groq's own rate limit was reached |
-| 504 | `timeout` | Groq took longer than 12 seconds |
+| 504 | `timeout` | Groq did not start answering within 12 seconds |
 
 ## Logs
 

@@ -30,6 +30,17 @@ const timeout = () => Object.assign(new Error("timed out"), { name: "TimeoutErro
 const toolCall = (args = '{"query":"ipl score"}', name = "web_search") =>
   reply({ role: "assistant", content: null, tool_calls: [{ id: "t1", type: "function", function: { name, arguments: args } }] });
 
+// The finished reply as the model would stream it, with the text cut into small pieces.
+function* sse({ choices: [{ message, finish_reason }], usage, model }) {
+  const event = (data) => new TextEncoder().encode(`data: ${JSON.stringify(data)}\n\n`);
+  const delta = (d, finish = null) => event({ model, choices: [{ delta: d, finish_reason: finish }] });
+  for (const piece of message.content?.match(/[^]{1,7}/g) || []) yield delta({ content: piece });
+  if (message.tool_calls) yield delta({ tool_calls: message.tool_calls });
+  yield delta({}, finish_reason);
+  yield event({ choices: [], usage });
+  yield new TextEncoder().encode("data: [DONE]\n\n");
+}
+
 // Queued replies are served in order, one queue per upstream.
 function mockFetch({ groq = [], tavily = [], gemini = [] }) {
   replies = { [GROQ]: [...groq], [GEMINI]: [...gemini], [TAVILY]: [...tavily] };
@@ -50,7 +61,7 @@ beforeEach(() => {
     const next = replies[url].shift();
     assert.ok(next, `no mocked reply left for ${url}`);
     if (next instanceof Error) throw next;
-    return { ok: next.status < 400, status: next.status, json: async () => next.body };
+    return { ok: next.status < 400, status: next.status, json: async () => next.body, body: next.body.choices && (next.stream || sse(next.body)) };
   };
 });
 afterEach(() => {
@@ -59,10 +70,17 @@ afterEach(() => {
 });
 
 async function send(body, { method = "POST", ip = "1.1.1.1" } = {}) {
-  const res = { statusCode: 0, body: null, headers: {} };
+  const res = { statusCode: 0, body: null, headers: {}, headersSent: false, events: [] };
   res.status = (code) => ((res.statusCode = code), res);
   res.json = (data) => ((res.body = data), res);
   res.setHeader = (key, value) => (res.headers[key] = value);
+  res.writeHead = (code) => ((res.statusCode = code), (res.headersSent = true));
+  res.write = (line) => {
+    res.events.push(JSON.parse(line));
+    const { done: _done, model: _model, ...last } = res.events.at(-1);
+    res.body = last;
+  };
+  res.end = () => (res.ended = true);
   await handler({ method, body, headers: { "x-real-ip": ip } }, res);
   return res;
 }
@@ -138,7 +156,7 @@ describe("replies", () => {
     for (const body of bodies) {
       mockFetch({ groq: [answer("Evolution.")] });
       const res = await send(body);
-      assert.deepEqual([res.statusCode, res.body], [200, { text: "Evolution.", speech: "Evolution.", voice: null }]);
+      assert.deepEqual([res.statusCode, res.body], [200, { text: "Evolution.", speech: "Evolution." }]);
       assert.equal("tools" in calls.at(-1).body, body.mode === "chat");
     }
   });
@@ -199,7 +217,39 @@ describe("spoken version", () => {
   it("is split from the shown text", async () => {
     mockFetch({ groq: [answer(raw)] });
     const res = await send({ mode: "chat", message: "hi" });
-    assert.deepEqual(res.body, { text: "Arre, kya hua?", speech: "अरे, क्या हुआ?", voice: null });
+    assert.deepEqual(res.body, { text: "Arre, kya hua?", speech: "अरे, क्या हुआ?" });
+  });
+
+  it("comes in parts, before the shown text", async () => {
+    const hindi = "अरे, ये तो बहुत बुरा हुआ तुम्हारे साथ। अब क्या करोगे?";
+    mockFetch({ groq: [answer(`${hindi}\n[[ROMAN]]\nArre, ye toh bahut bura hua tumhare saath. Ab kya karoge?`)] });
+    const { events, ended } = await send({ mode: "chat", message: "hi" });
+    assert.ok(ended);
+    assert.deepEqual(events.filter((e) => e.say).map((e) => e.say), ["अरे, ये तो बहुत बुरा हुआ तुम्हारे साथ।", "अब क्या करोगे?"]);
+    assert.ok(events.findIndex((e) => e.text) > events.findIndex((e) => e.say));
+    assert.ok(events.filter((e) => e.text).every((e) => e.done || !/[[\u0900-\u097F]/.test(e.text)));
+  });
+
+  it("shows other languages while they are being written", async () => {
+    const text = "You already know the answer. You are only asking me because you do not like it.";
+    mockFetch({ groq: [answer(text)] });
+    const { events, body } = await send({ mode: "chat", message: "What should I do now?" });
+    assert.equal(body.text, text);
+    assert.ok(events.filter((e) => e.text && !e.done).length > 2);
+    assert.equal(events.filter((e) => e.say).map((e) => e.say).join(" "), text);
+  });
+
+  it("ends with an error line when the reply breaks off, without asking another model", async () => {
+    const broken = answer("");
+    broken.stream = (function* () {
+      const piece = "अरे, ये तो बहुत बुरा हुआ तुम्हारे साथ। अब";
+      yield new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: piece } }] })}\n`);
+      throw new TypeError("terminated");
+    })();
+    mockFetch({ groq: [broken] });
+    const { events } = await send({ mode: "chat", message: "hi" });
+    assert.equal(events.at(-1).code, "upstream");
+    assert.equal(JSON.parse(logs[0]).status, 502);
   });
 
   it("retries when the output was cut off before the shown text", async () => {
@@ -256,6 +306,7 @@ describe("logs", () => {
       prompt_tokens: 20,
       completion_tokens: 10,
       total_tokens: 30,
+      model: "qwen/qwen3.8-27b",
     });
   });
 

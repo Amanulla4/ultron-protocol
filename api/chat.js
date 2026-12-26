@@ -1,9 +1,8 @@
 import dotenv from "dotenv";
 import { BadRequest, validateBody } from "./_lib/validate.js";
 import { UpstreamError, callModel, tavilySearch } from "./_lib/upstream.js";
-import { buildMessages, parseReply } from "./_lib/prompts.js";
-import { createVoiceToken } from "./_lib/voiceToken.js";
-import { splitSpeech } from "./_lib/splitSpeech.js";
+import { buildMessages } from "./_lib/prompts.js";
+import { createReplyStream } from "./_lib/replyStream.js";
 import { checkRateLimit, clientIp } from "./_lib/rateLimit.js";
 
 dotenv.config({ path: ".env.local", quiet: true });
@@ -44,56 +43,49 @@ async function runToolCall(call, index, stats) {
   }
 }
 
-function readReply(data) {
-  const choice = data.choices?.[0];
-  const result = parseReply(choice?.message?.content);
-  // Cut off before the Roman part: treat as empty so it is retried with more room.
-  if (choice?.finish_reason === "length" && !result.split) return { text: "", speech: null };
-  return result;
-}
-
 // Groq rejects its own output with this code when the model writes a malformed tool call.
 const isToolFailure = (err) => err instanceof UpstreamError && err.reason === "tool_use_failed";
 
 // Records token use and call count for the log line. `stats` never holds any text.
-async function trackedCall(stats, failed, messages, options) {
+async function trackedCall(stats, failed, send, messages, options) {
   stats.model_calls++;
-  const data = await callModel(messages, { ...options, failed });
+  const stream = createReplyStream(send);
+  const reply = await callModel(messages, { ...options, failed, onText: stream.push });
   if (failed.size) stats.fallback_reason = [...failed.values()].join(",");
-  if (data.model) stats.model = data.model;
-  stats.prompt_tokens += data.usage?.prompt_tokens || 0;
-  stats.completion_tokens += data.usage?.completion_tokens || 0;
-  stats.total_tokens += data.usage?.total_tokens || 0;
-  return data;
+  stats.model = reply.model;
+  stats.prompt_tokens += reply.usage?.prompt_tokens || 0;
+  stats.completion_tokens += reply.usage?.completion_tokens || 0;
+  stats.total_tokens += reply.usage?.total_tokens || 0;
+  return { reply, result: stream.end(reply.finishReason === "length") };
 }
 
-async function generateReply(input, stats) {
+async function generateReply(input, stats, send) {
   const messages = buildMessages(input);
   const failed = new Map();
   let searchResults = "";
   let result = { text: "", speech: null };
 
   try {
-    const first = await trackedCall(stats, failed, messages, { tools: input.mode === "chat" ? tools : undefined });
-    const reply = first.choices?.[0]?.message;
+    const first = await trackedCall(stats, failed, send, messages, { tools: input.mode === "chat" ? tools : undefined });
+    const { content, toolCalls } = first.reply;
 
-    if (reply?.tool_calls?.length) {
-      const results = await Promise.all(reply.tool_calls.map((call, i) => runToolCall(call, i, stats)));
+    if (toolCalls.length) {
+      const results = await Promise.all(toolCalls.map((call, i) => runToolCall(call, i, stats)));
       searchResults = results.join("\n\n");
 
       // Second call: no tools included at all, so the model
       // structurally cannot attempt another tool call here.
-      const second = await trackedCall(stats, failed, [
+      const second = await trackedCall(stats, failed, send, [
         ...messages,
-        { role: "assistant", content: reply.content || "", tool_calls: reply.tool_calls },
-        ...reply.tool_calls.map((call, i) => ({ role: "tool", tool_call_id: call.id, content: results[i] })),
+        { role: "assistant", content, tool_calls: toolCalls.map(({ index: _, ...call }) => call) },
+        ...toolCalls.map((call, i) => ({ role: "tool", tool_call_id: call.id, content: results[i] })),
       ]);
-      result = readReply(second);
+      result = second.result;
     } else {
-      result = readReply(first);
+      result = first.result;
     }
   } catch (err) {
-    if (!isToolFailure(err)) throw err;
+    if (!isToolFailure(err) || err.partial) throw err;
   }
   if (result.text) return result;
 
@@ -101,11 +93,14 @@ async function generateReply(input, stats) {
   const plain = searchResults
     ? [...messages, { role: "system", content: `Live search results, for reference only:\n${searchResults}` }]
     : messages;
-  result = readReply(await trackedCall(stats, failed, plain, { maxTokens: 2000 }));
+  ({ result } = await trackedCall(stats, failed, send, plain, { maxTokens: 2000 }));
   if (!result.text) throw new UpstreamError("empty", "empty_reply");
   return result;
 }
 
+// Answers with one JSON object per line: the events of createReplyStream, then
+// { done: true, text, speech }. A failure before the first event is a normal JSON error with
+// its own status; a later one is a last line with { error, code }.
 export default async function handler(req, res) {
   const startedAt = Date.now();
   const stats = {
@@ -124,7 +119,19 @@ export default async function handler(req, res) {
     if (body.code) line.error = body.code;
     if (reason) line.reason = reason;
     (status >= 500 ? console.error : console.log)(JSON.stringify(line));
-    return res.status(status).json(body);
+    if (!res.headersSent) return res.status(status).json(body);
+    if (body.code) send(body);
+    return res.end();
+  }
+
+  function send(event) {
+    if (!res.headersSent) {
+      res.writeHead(200, {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Cache-Control": "no-store, no-transform",
+      });
+    }
+    res.write(`${JSON.stringify(event)}\n`);
   }
 
   if (req.method !== "POST") {
@@ -149,12 +156,10 @@ export default async function handler(req, res) {
   stats.mode = input.mode;
 
   try {
-    const { text, speech } = await generateReply(input, stats);
-    const token = createVoiceToken(speech);
-    const voice = token ? { token, parts: splitSpeech(speech).length } : null;
-    // Lets a deploy be checked without opening the logs.
-    res.setHeader("X-Ultron-Model", [stats.model, stats.fallback_reason].filter(Boolean).join("; ") || "unknown");
-    return finish(200, { text, speech, voice });
+    const { text, speech } = await generateReply(input, stats, send);
+    // `model` lets a deploy be checked without opening the logs.
+    send({ done: true, text, speech, model: [stats.model, stats.fallback_reason].filter(Boolean).join("; ") });
+    return finish(200, {});
   } catch (err) {
     const known = err instanceof UpstreamError;
     const code = known ? err.code : "internal";

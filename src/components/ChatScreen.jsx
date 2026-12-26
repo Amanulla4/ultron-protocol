@@ -3,7 +3,7 @@ import { ArrowUp, Volume2, VolumeX, Mic, MicOff, Trash2 } from "lucide-react";
 import BackButton from "./BackButton";
 import ChatBubble from "./ChatBubble";
 import Waveform from "./Waveform";
-import { speakText, stopSpeaking } from "../utils/speak";
+import { startSpeech, stopSpeaking } from "../utils/speak";
 import { playBlip, playGlitchBurst, playTick } from "../utils/sounds";
 import { createRecognizer } from "../utils/listen";
 import { loadChat, saveChat } from "../utils/chatStore";
@@ -98,6 +98,7 @@ export default function ChatScreen({ onBack }) {
     const request = ++requestRef.current;
     setLoading(true);
     setError(null);
+    const speech = voiceOnRef.current ? startSpeech() : null;
 
     try {
       const history = list.slice(0, -1).slice(-HISTORY_ITEMS).map((m) => ({
@@ -105,7 +106,10 @@ export default function ChatScreen({ onBack }) {
         content: (m.full || m.shown).slice(0, HISTORY_CHARS),
         speech: m.speech?.slice(0, HISTORY_CHARS),
       }));
-      const answer = await askUltron({ mode: "chat", history, message: list.at(-1).shown });
+      const answer = await askUltron(
+        { mode: "chat", history, message: list.at(-1).shown },
+        { onSpeech: speech?.add }
+      );
       if (request !== requestRef.current) return;
       const reply = answer.text;
 
@@ -113,8 +117,9 @@ export default function ChatScreen({ onBack }) {
       const id = crypto.randomUUID();
       setMessages((prev) => [...prev, { id, role: "ultron", shown: "", full: reply, speech: answer.speech, typing: true }]);
       typeOut(id, reply);
-      if (voiceOnRef.current) speakText(answer);
+      speech?.end(answer);
     } catch (err) {
+      speech?.end(null);
       if (request === requestRef.current) setError(err.message);
     } finally {
       if (request === requestRef.current) setLoading(false);

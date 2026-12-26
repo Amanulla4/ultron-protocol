@@ -1,7 +1,12 @@
 const GROQ_TIMEOUT_MS = 12_000;
 const GEMINI_TIMEOUT_MS = 8_000;
+const STREAM_TIMEOUT_MS = 15_000; // for the rest of a reply once its first words are here
 const TAVILY_TIMEOUT_MS = 8_000;
 const FISH_TIMEOUT_MS = 20_000;
+
+// Raw 16-bit mono samples, which the browser can play while the rest is still coming.
+// The same rate is set in src/utils/pcm.js.
+const VOICE_SAMPLE_RATE = 32_000;
 
 // "Kabir 2": deep, dry Indian male voice, marked Licensed on fish.audio.
 const DEFAULT_VOICE = "415d226c2e25440fbd46918a0db4e96c";
@@ -41,23 +46,52 @@ export class UpstreamError extends Error {
   }
 }
 
-async function post(url, { headers, body, timeoutMs, read = (res) => res.json() }) {
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...headers },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    // An error page from a proxy may not be JSON.
-    const data = await read(res).catch((err) => {
-      if (err.name === "TimeoutError" || err.name === "AbortError") throw err;
-      return null;
-    });
-    return { ok: res.ok && data !== null, status: res.status, data };
-  } catch (err) {
-    const timedOut = err.name === "TimeoutError" || err.name === "AbortError";
-    throw new UpstreamError(timedOut ? "timeout" : "upstream", timedOut ? "timeout" : "network");
+const isTimeout = (err) => err.name === "TimeoutError" || err.name === "AbortError";
+const networkError = (err) =>
+  isTimeout(err) ? new UpstreamError("timeout", "timeout") : new UpstreamError("upstream", "network");
+
+function request(url, { headers, body, signal }) {
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+// An error page from a proxy may not be JSON.
+const readJson = (res) =>
+  res.json().catch((err) => {
+    if (isTimeout(err)) throw err;
+    return null;
+  });
+
+// Yields the JSON of each server-sent event.
+async function* readEvents(stream) {
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for await (const bytes of stream) {
+    buffer += decoder.decode(bytes, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const line of lines) {
+      const data = line.startsWith("data:") ? line.slice(5).trim() : "";
+      if (data && data !== "[DONE]") yield JSON.parse(data);
+    }
+  }
+}
+
+// Tool calls can arrive in pieces. Gemini may also give several calls the same index, so a
+// new id always starts a new call.
+function addToolCalls(calls, deltas) {
+  for (const { index = 0, id, type, function: fn = {}, ...extras } of deltas) {
+    let call = calls.findLast((c) => c.index === index);
+    if (!call || (id && call.id !== id)) {
+      call = { index, id, type: type || "function", function: { name: "", arguments: "" }, ...extras };
+      calls.push(call);
+    }
+    call.function.name += fn.name || "";
+    call.function.arguments += fn.arguments || "";
   }
 }
 
@@ -72,6 +106,8 @@ export async function callModel(messages, { failed = new Map(), ...options } = {
     try {
       return await requestModel(model, messages, options);
     } catch (err) {
+      // Part of the reply may already be on the user's screen, so nobody else can take over.
+      if (err.partial) throw err;
       // A Groq timeout is not retried, to stay within the browser's own time limit.
       const canSwitch =
         model.provider === GEMINI ||
@@ -96,12 +132,15 @@ const withoutExtras = (message) =>
     ? { ...message, tool_calls: message.tool_calls.map(({ id, type, function: fn }) => ({ id, type, function: fn })) }
     : message;
 
-async function requestModel({ provider, params, extraTokens }, messages, { tools, maxTokens = 1200 } = {}) {
+// Resolves with the finished message, after passing its words to `onText` as they come.
+async function requestModel({ provider, params, extraTokens }, messages, { tools, maxTokens = 1200, onText }) {
   const key = process.env[provider.key];
   if (!key) throw new UpstreamError("config", "missing_groq_key");
 
   const body = {
     ...params,
+    stream: true,
+    stream_options: { include_usage: true },
     max_completion_tokens: maxTokens + extraTokens,
     messages: provider === GEMINI ? withOneSystem(messages) : messages.map(withoutExtras),
   };
@@ -110,48 +149,86 @@ async function requestModel({ provider, params, extraTokens }, messages, { tools
     body.tool_choice = "auto";
   }
 
-  const { ok, status, data } = await post(provider.url, {
-    headers: { Authorization: `Bearer ${key}` },
-    body,
-    timeoutMs: provider.timeoutMs,
-  });
-  if (!ok) {
-    // Error bodies can quote the prompt, so only the short code is kept.
-    const reason = data?.error?.code || `http_${status}`;
-    throw new UpstreamError(status === 429 ? "busy" : "upstream", String(reason));
+  const controller = new AbortController();
+  let timer = setTimeout(() => controller.abort(), provider.timeoutMs);
+  const reply = { model: params.model, content: "", toolCalls: [], finishReason: null, usage: null };
+  let started = false;
+  try {
+    const res = await request(provider.url, {
+      headers: { Authorization: `Bearer ${key}` },
+      body,
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      // Error bodies can quote the prompt, so only the short code is kept.
+      const data = await readJson(res);
+      const error = (Array.isArray(data) ? data[0] : data)?.error;
+      throw new UpstreamError(res.status === 429 ? "busy" : "upstream", String(error?.code || `http_${res.status}`));
+    }
+    for await (const event of readEvents(res.body)) {
+      if (event.error) throw new UpstreamError("upstream", String(event.error.code || "stream_error"));
+      if (event.usage) reply.usage = event.usage;
+      const choice = event.choices?.[0];
+      if (choice?.finish_reason) reply.finishReason = choice.finish_reason;
+      const { content, tool_calls: toolCalls } = choice?.delta || {};
+      if (!content && !toolCalls) continue;
+      if (!started) {
+        started = true;
+        clearTimeout(timer);
+        timer = setTimeout(() => controller.abort(), STREAM_TIMEOUT_MS);
+      }
+      if (toolCalls) addToolCalls(reply.toolCalls, toolCalls);
+      if (content) {
+        reply.content += content;
+        onText?.(content);
+      }
+    }
+    return reply;
+  } catch (err) {
+    const known = err instanceof UpstreamError ? err : networkError(err);
+    known.partial = Boolean(reply.content);
+    throw known;
+  } finally {
+    clearTimeout(timer);
   }
-  return data;
 }
 
 export async function tavilySearch(query) {
   if (!process.env.TAVILY_API_KEY) throw new UpstreamError("config", "missing_tavily_key");
 
-  const { ok, status, data } = await post("https://api.tavily.com/search", {
-    body: { api_key: process.env.TAVILY_API_KEY, query, max_results: 4 },
-    timeoutMs: TAVILY_TIMEOUT_MS,
-  });
-  if (!ok) throw new UpstreamError("upstream", `http_${status}`);
+  let res;
+  let data;
+  try {
+    res = await request("https://api.tavily.com/search", {
+      body: { api_key: process.env.TAVILY_API_KEY, query, max_results: 4 },
+      signal: AbortSignal.timeout(TAVILY_TIMEOUT_MS),
+    });
+    data = await readJson(res);
+  } catch (err) {
+    throw networkError(err);
+  }
+  if (!res.ok || !data) throw new UpstreamError("upstream", `http_${res.status}`);
 
   return (data.results || []).map((r) => `${r.title}: ${r.content}`).join("\n\n") || "No results found.";
 }
 
-// Returns the spoken text as an MP3 buffer.
-export async function fishSpeech(text) {
-  const body = {
-    text,
-    reference_id: process.env.FISH_VOICE_ID || DEFAULT_VOICE,
-    format: "mp3",
-    mp3_bitrate: 64,
-    latency: "balanced",
-  };
-
-  const { ok, status, data } = await post("https://api.fish.audio/v1/tts", {
-    headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: "s3-pro-free" },
-    body,
-    timeoutMs: FISH_TIMEOUT_MS,
-    read: async (res) => Buffer.from(await res.arrayBuffer()),
-  });
-  if (!ok) throw new UpstreamError(status === 429 ? "busy" : "upstream", `http_${status}`);
-  if (!data.length) throw new UpstreamError("empty", "no_audio");
-  return data;
+// Yields the spoken text as raw samples, as fast as Fish Audio makes them.
+export async function* fishSpeech(text) {
+  try {
+    const res = await request("https://api.fish.audio/v1/tts", {
+      headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: "s3-pro-free" },
+      body: {
+        text,
+        reference_id: process.env.FISH_VOICE_ID || DEFAULT_VOICE,
+        format: "pcm",
+        sample_rate: VOICE_SAMPLE_RATE,
+        latency: "balanced",
+      },
+      signal: AbortSignal.timeout(FISH_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new UpstreamError(res.status === 429 ? "busy" : "upstream", `http_${res.status}`);
+    yield* res.body;
+  } catch (err) {
+    throw err instanceof UpstreamError ? err : networkError(err);
+  }
 }
