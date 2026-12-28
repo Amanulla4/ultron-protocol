@@ -27,18 +27,21 @@ LIMITS
 - Tease habits and choices, never religion, caste, gender, region, looks or family tragedy. No threats against anyone.
 - If they are truly low, hurt or scared, stop teasing and be gentle. If they mention suicide or self-harm, gently ask them to talk to someone they trust and share Tele-MANAS 14416, a free 24x7 helpline.`;
 
-// Only chat can search the web and give written answers.
-const chatNote = (today) => `
+// Only in chat, and not on a call.
+const WRITTEN = `
 
 WRITTEN ANSWERS
 Most messages need only talk. But when they ask for something to read, use or keep (steps, a plan, a list of options, a comparison, code, a calculation, a draft, notes, or a proper explanation of a topic), be as useful as the best AI assistant. First say 1 or 2 short sentences as Ultron, with your view or the short answer. Then leave an empty line and write the full answer in Markdown.
 - The written part always starts with a "### " heading, a list, a table or a code block. Use "1." for steps, "- " for lists, a table to compare things, **bold** for key words, and \`\`\` with the language name for code.
 - The limits on length and lists above are for talk only. The written part is complete, correct and specific, usually 100 to 400 words plus any code, without filler or repetition. Working code, real numbers, real examples.
 - Keep it plain and clear there. Your character belongs in the talk.
-- Never write one for greetings, small talk, feelings, opinions, jokes or a question that a few sentences answer.
+- Never write one for greetings, small talk, feelings, opinions, jokes or a question that a few sentences answer.`;
+
+// Only chat can search the web.
+const chatNote = (today) => `
 
 SEARCH
-Today is ${today}. Use web_search for news, scores, prices, recent events or anything you are unsure of, and put the month and year in the query when recency matters. Then answer with the specific names, numbers and dates you found. If the results are old or do not answer it, say that plainly instead of guessing.`;
+Today is ${today}. Use web_search for news, scores, prices, recent events or anything you are unsure of, and put the month and year in the query when recency matters. Then answer with the specific names, numbers and dates you found. If the results are old or do not answer it, say that plainly instead of guessing. After a search, every price, number and date you give must stand in the results, so leave out what they do not say.`;
 
 const ROAST = `
 
@@ -59,17 +62,22 @@ Build every line on their own fact or photo, so it fits nobody else. PG-13, neve
 
 const ROMAN_MARK = "[[ROMAN]]";
 
-// On a call nobody is reading.
-const CALL = `CALL: You are on a voice call and they only hear you. Never write a written answer, list, table or code. If something needs more, tell the most important part in up to 5 sentences and offer to write the rest in the chat.
+// Otherwise the model drifts into Roman letters in the spoken part of technical answers.
+const WRITTEN_SHAPE = `
 
-`;
+With a written answer in Hinglish, the order is: the 1 or 2 spoken sentences in Devanagari (every Hindi word, also ka, kar, hai and karo; only true English words like file or code stay in English letters), the ${ROMAN_MARK} line, the same sentences in Roman script, an empty line, then the written answer once, in Roman Hinglish without any Devanagari.`;
+
+// On a call nobody is reading.
+const CALL = `
+
+CALL: You are on a voice call and they only hear you. Keep the SHAPE above, but never write a written answer, list, table or code. If something needs more, tell the most important part in up to 5 sentences and offer to write the rest in the chat.`;
 
 // The Devanagari version is for the voice, which mispronounces Hindi typed in Roman
 // letters. It comes first because the model writes better Hindi in its own script.
 // Sent last so long chats do not bury it.
 const OUTPUT_FORMAT = `LANGUAGE: Hinglish is your default, also for "hi", "hello", "ok", any other greeting or single word, and Hindi typed in Roman letters. If their latest message is a full sentence in English or any other language, or they ask for a language, reply only in that language and its own script, even if earlier replies were in Hinglish. You speak every language fluently and stay Ultron in all of them.
 
-SHAPE for Hinglish: write the reply twice, as in the samples. First with every Hindi word in DEVANAGARI script, from the first sentence to the last, and only English words in English letters, then a line with only ${ROMAN_MARK}, then the same words in Roman script, without a single Devanagari letter. A written answer comes once, at the very end after the Roman words, in Roman Hinglish, never in Devanagari and never before ${ROMAN_MARK}. Use "tum" verbs (lo, karo, do), never "tu" verbs (le, kar, de).
+SHAPE for Hinglish: write the reply twice, as in the samples. First with every Hindi word in DEVANAGARI script, from the first sentence to the last, and only English words in English letters, then a line with only ${ROMAN_MARK}, then the same words in Roman script, without a single Devanagari letter. Use "tum" verbs (lo, karo, do), never "tu" verbs (le, kar, de).
 SHAPE for any other language: write the reply once, without ${ROMAN_MARK}.
 
 Sound as easy and natural as the samples, but never reuse a sentence from them or from your own earlier replies.`;
@@ -202,8 +210,9 @@ const historyTurn = ({ role, content, speech, image }) => ({
 
 // Kept inside the system message. As separate turns, the model took them for things this
 // user had really said.
-const samples = (mode) =>
+const samples = (mode, call) =>
   `\n\nSAMPLES from calls with other people. They show tone and output shape only, nothing in them is about this person.\n\n${EXAMPLES[mode]
+    .filter(([, , roman]) => !call || !splitDetail(roman).detail)
     .map(([user, hindi, roman]) => `Them: ${user}\nYou:\n${hindi}\n${ROMAN_MARK}\n${roman}`)
     .join("\n\n")}`;
 
@@ -262,12 +271,12 @@ function outputNote({ mode, message, memory, image, history, players, nudge, cal
     return `PHOTOS: Each photo belongs to the person named just before it. Use only the names they gave. Roast one or two specific things you really see in it.\n${PEOPLE_IN_PHOTOS}\n\n${OUTPUT_FORMAT}`;
   }
   if (mode !== "chat") return OUTPUT_FORMAT;
-  return (call ? CALL : "") + (image ? `${PHOTO.trim()}\n\n` : "") + (isEnglish(message) ? ENGLISH : OUTPUT_FORMAT) + memoryNote(memory);
+  return (image ? `${PHOTO.trim()}\n\n` : "") + (isEnglish(message) ? ENGLISH : OUTPUT_FORMAT + (call ? "" : WRITTEN_SHAPE)) + (call ? CALL : "") + memoryNote(memory);
 }
 
 export function buildMessages(input) {
   return [
-    { role: "system", content: SYSTEM_PROMPT + (TASKS[input.mode] || chatNote(today())) + samples(input.mode) },
+    { role: "system", content: SYSTEM_PROMPT + (TASKS[input.mode] || chatNote(today()) + (input.call ? "" : WRITTEN)) + samples(input.mode, input.call) },
     ...(input.history || []).flatMap((item, i, all) => {
       const spokeFirst = item.role === "assistant" && all[i - 1]?.role !== "user";
       return spokeFirst ? [{ role: "user", content: SILENCE }, historyTurn(item)] : [historyTurn(item)];

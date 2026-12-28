@@ -295,8 +295,10 @@ describe("written answers", () => {
     mockFetch({ groq: [answer("ok"), answer("ok")] });
     await send({ mode: "chat", message: "plan", call: true });
     await send({ mode: "chat", message: "plan" });
-    const [call, chat] = groqCalls().map((c) => c.body.messages.at(-1).content);
-    assert.match(call, /^CALL/);
+    const [call, chat] = groqCalls().map((c) => JSON.stringify(c.body.messages));
+    assert.match(call, /CALL:/);
+    assert.doesNotMatch(call, /WRITTEN ANSWERS|###/);
+    assert.match(chat, /WRITTEN ANSWERS[^]*###/);
     assert.doesNotMatch(chat, /CALL:/);
   });
 
