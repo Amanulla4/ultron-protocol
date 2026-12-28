@@ -37,9 +37,9 @@ async function* readLines(body) {
 
 // While the answer is being written, `onText` gets everything to show so far and `onSpeech`
 // gets each part to speak as { say, token }, and `onSearch` is called when he looks something
-// up on the web. `signal` stops it. Resolves with { text, speech, memory, parts }:
+// up on the web. `signal` stops it. Resolves with { text, speech, memory, sources, parts }:
 // what to show, the same words written for a Hindi voice (can be null), what to remember
-// about the user (can be null), and all parts to speak.
+// about the user (can be null), the web pages he used as { title, url } (if any), and all parts to speak.
 // Rejects with an Error whose message is ready to show the user.
 export async function askUltron(payload, { onText, onSpeech, onSearch, signal } = {}) {
   let res;
@@ -67,7 +67,7 @@ export async function askUltron(payload, { onText, onSpeech, onSearch, signal } 
         onSpeech?.(event);
       } else if (event.done) {
         if (!event.text) throw fail("empty");
-        return { text: event.text, speech: event.speech || null, memory: event.memory || null, parts };
+        return { text: event.text, speech: event.speech || null, memory: event.memory || null, sources: event.sources, parts };
       } else if (event.status === "search") {
         onSearch?.();
       } else if (event.text) {

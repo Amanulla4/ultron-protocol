@@ -8,6 +8,9 @@ export const LIMITS = {
   historyItems: 20,
   historyContent: 6000,
   image: 2_000_000, // characters of base64, far above what the app sends
+  fileName: 120,
+  fileText: 200_000,
+  filePdf: 4_050_000, // characters of base64, about 3 MB. Vercel refuses requests over 4.5 MB
   memoryFacts: 25,
   memoryFact: 120,
 };
@@ -37,11 +40,23 @@ function photo(value) {
   return value;
 }
 
+// A PDF comes as a data URL in `pdf`, any other file as its `text`.
+function file(value) {
+  if (value === undefined || value === null) return undefined;
+  const clean = { name: text(value.name, "file name", { max: LIMITS.fileName }).replace(/\s+/g, " ") };
+  if (value.pdf === undefined) return { ...clean, text: text(value.text, "file text", { max: LIMITS.fileText }) };
+  if (typeof value.pdf !== "string" || value.pdf.length > LIMITS.filePdf || !/^data:application\/pdf;base64,[A-Za-z0-9+/]+=*$/.test(value.pdf)) {
+    throw new BadRequest("file is not valid");
+  }
+  return { ...clean, pdf: value.pdf };
+}
+
 function cleanHistory(history) {
   if (history === undefined || history === null) return [];
   if (!Array.isArray(history)) throw new BadRequest("history must be a list");
 
   if (history.filter((item) => item?.image).length > 1) throw new BadRequest("only one earlier image is allowed");
+  if (history.filter((item) => item?.file).length > 1) throw new BadRequest("only one earlier file is allowed");
 
   // Only these fields are copied, so extra fields (tool_calls etc.) never reach the model.
   return history.slice(-LIMITS.historyItems).map((item) => {
@@ -56,6 +71,7 @@ function cleanHistory(history) {
       clean.speech = text(item.speech, "history speech", { max: LIMITS.historyContent });
     }
     if (item.role === "user" && item.image) clean.image = photo(item.image);
+    if (item.role === "user" && item.file) clean.file = file(item.file);
     return clean;
   });
 }
@@ -109,7 +125,10 @@ export function validateBody(body) {
     clean.history = cleanHistory(body.history);
     clean.memory = cleanMemory(body.memory);
     if (nudge) clean.nudge = true;
-    else clean.image = photo(body.image);
+    else {
+      clean.image = photo(body.image);
+      clean.file = file(body.file);
+    }
     if (body.call === true) clean.call = true;
   }
   return clean;

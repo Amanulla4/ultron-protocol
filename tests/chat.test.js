@@ -25,7 +25,7 @@ const reply = (message, extra = {}) => ({
 const answer = (content, finish_reason = "stop") =>
   reply({ role: "assistant", content }, { choices: [{ message: { role: "assistant", content }, finish_reason }] });
 const failure = (status, code) => ({ status, body: { error: { code, message: "quoted prompt" } } });
-const searchHit = { status: 200, body: { results: [{ title: "IPL", content: "CSK won" }] } };
+const searchHit = { status: 200, body: { results: [{ title: "IPL", content: "CSK won", url: "https://ipl.example/1" }] } };
 const timeout = () => Object.assign(new Error("timed out"), { name: "TimeoutError" });
 const toolCall = (args = '{"query":"ipl score"}', name = "web_search") =>
   reply({ role: "assistant", content: null, tool_calls: [{ id: "t1", type: "function", function: { name, arguments: args } }] });
@@ -107,6 +107,12 @@ describe("validation", () => {
     "other file type as image": { mode: "chat", message: "hi", image: "data:text/html;base64,AAAA" },
     "huge image": { mode: "chat", message: "hi", image: `data:image/jpeg;base64,${"A".repeat(2_000_000)}` },
     "two earlier images": { mode: "chat", message: "hi", history: [1, 2].map(() => ({ role: "user", content: "x", image: "data:image/jpeg;base64,AAAA" })) },
+    "file without content": { mode: "chat", message: "hi", file: { name: "a.txt" } },
+    "file link": { mode: "chat", message: "hi", file: { name: "a.pdf", pdf: "https://example.com/a.pdf" } },
+    "other file type as PDF": { mode: "chat", message: "hi", file: { name: "a.pdf", pdf: "data:text/html;base64,AAAA" } },
+    "huge PDF": { mode: "chat", message: "hi", file: { name: "a.pdf", pdf: `data:application/pdf;base64,${"A".repeat(4_050_000)}` } },
+    "long file text": { mode: "chat", message: "hi", file: { name: "a.txt", text: "x".repeat(200_001) } },
+    "two earlier files": { mode: "chat", message: "hi", history: [1, 2].map(() => ({ role: "user", content: "x", file: { name: "a", text: "x" } })) },
     "battle without players": { mode: "battle" },
     "battle with one player": { mode: "battle", players: [{ name: "A" }] },
     "battle with a nameless player": { mode: "battle", players: [{ name: "A" }, { fact: "late riser" }] },
@@ -182,6 +188,20 @@ describe("replies", () => {
     assert.equal("tools" in second, false);
     assert.equal("tool_choice" in second, false);
     assert.deepEqual(second.messages.at(-1), { role: "tool", tool_call_id: "t1", content: "IPL: CSK won" });
+    assert.deepEqual(res.body.sources, [{ title: "IPL", url: "https://ipl.example/1" }]);
+  });
+
+  it("gives the best pages of all searches once each, and only web links", async () => {
+    const page = (n, score, url = `https://a.example/${n}`) => ({ title: `T${n}`, content: "x", url, score });
+    const two = toolCall();
+    two.body.choices[0].message.tool_calls.push({ index: 1, id: "t2", type: "function", function: { name: "web_search", arguments: '{"query":"b"}' } });
+    const hits = (...results) => ({ status: 200, body: { results } });
+    mockFetch({
+      groq: [two, answer("Ye lo.")],
+      tavily: [hits(page(1, 0.2), page(2, 0.9), page(3, 0.99, "javascript:alert(1)")), hits(page(2, 0.8), page(4, 0.7), page(5, 0.6), page(6, 0.5))],
+    });
+    const { body } = await send({ mode: "chat", message: "ipl?" });
+    assert.deepEqual(body.sources.map((s) => s.title), ["T2", "T4", "T5", "T6"]);
   });
 
   it("still answers when search fails or its arguments are broken", async () => {
@@ -397,6 +417,34 @@ describe("photos", () => {
     mockFetch({ groq: [failure(429, "rate_limit_exceeded")] });
     const res = await send({ mode: "chat", message: "roast karo", image });
     assert.deepEqual([res.statusCode, res.body.code, groqCalls().length], [503, "busy", 1]);
+  });
+});
+
+describe("files", () => {
+  const pdf = "data:application/pdf;base64,JVBERi0=";
+  const pdfPart = { type: "image_url", image_url: { url: pdf } };
+
+  it("put the text of notes into the message they came with", async () => {
+    mockFetch({ groq: [answer("ok"), answer("ok")] });
+    const file = { name: "notes.txt", text: "Photosynthesis" };
+    await send({ mode: "chat", message: "samjhao", file });
+    await send({ mode: "chat", message: "aur?", history: [{ role: "user", content: "samjhao", file }, { role: "assistant", content: "ok" }] });
+    const [now, later] = groqCalls().map((c) => c.body.messages);
+    assert.match(now.at(-2).content, /^samjhao[^]*"notes.txt"[^]*Photosynthesis/);
+    assert.equal(later[1].content, now.at(-2).content);
+    for (const messages of [now, later]) assert.match(messages.at(-1).content, /^FILE: [^]*"notes.txt"/);
+    assert.deepEqual(logs.map((l) => JSON.parse(l).file), ["text", "text"]);
+    assert.doesNotMatch(logs.join(), /notes|Photo/);
+  });
+
+  it("send a PDF to Gemini only", async () => {
+    process.env.GEMINI_API_KEY = "test-gemini";
+    mockFetch({ gemini: [answer("ok"), failure(503, 503), failure(503, 503)] });
+    const body = { mode: "chat", message: "samjhao", file: { name: "a.pdf", pdf } };
+    assert.equal((await send(body)).body.text, "ok");
+    assert.deepEqual(calls[0].body.messages.at(-1).content, [{ type: "text", text: "samjhao" }, pdfPart]);
+    assert.equal((await send(body)).statusCode, 502);
+    assert.equal(groqCalls().length, 0);
   });
 });
 

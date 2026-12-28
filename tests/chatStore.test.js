@@ -59,3 +59,11 @@ it("keeps the small photo but not the big one, and drops anything that is not a 
   data[KEY] = JSON.stringify([{ role: "user", text: "x", thumb: "https://example.com/a.jpg" }]);
   assert.equal(loadChat()[0].thumb, undefined);
 });
+
+it("keeps source links, but only real web links", () => {
+  const good = { title: "IPL", url: "https://ipl.example/1" };
+  saveChat([{ role: "ultron", shown: "CSK.", sources: [good, { title: "x", url: "javascript:alert(1)" }, null] }]);
+  assert.deepEqual(loadChat()[0].sources, [good]);
+  data[KEY] = JSON.stringify([{ role: "ultron", text: "CSK.", sources: "x" }]);
+  assert.equal(loadChat()[0].sources, undefined);
+});

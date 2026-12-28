@@ -28,19 +28,30 @@ const tools = [
 ];
 
 const MAX_SEARCHES = 2;
+const MAX_SOURCES = 4;
+const NO_RESULTS = { text: "Search unavailable right now.", sources: [] };
 const STATUS_BY_CODE = { busy: 503, timeout: 504, config: 500, upstream: 502, empty: 502 };
 
 async function runToolCall(call, index, stats) {
-  if (call.function?.name !== "web_search" || index >= MAX_SEARCHES) return "Search unavailable right now.";
+  if (call.function?.name !== "web_search" || index >= MAX_SEARCHES) return NO_RESULTS;
   try {
     const { query } = JSON.parse(call.function.arguments);
-    if (typeof query !== "string" || !query.trim()) return "Search unavailable right now.";
+    if (typeof query !== "string" || !query.trim()) return NO_RESULTS;
     stats.searches++;
     return await tavilySearch(query.slice(0, 400));
   } catch (err) {
     stats.search_error = err instanceof UpstreamError ? err.reason : "bad_arguments";
-    return "Search unavailable right now.";
+    return NO_RESULTS;
   }
+}
+
+// The best pages of all searches, to show as links under the answer.
+function pickSources(sources) {
+  const byUrl = new Map();
+  for (const { title, url, score } of sources.toSorted((a, b) => (b.score || 0) - (a.score || 0))) {
+    if (/^https?:\/\//.test(url) && !byUrl.has(url)) byUrl.set(url, { title: String(title || url).slice(0, 200), url, score });
+  }
+  return [...byUrl.values()].slice(0, MAX_SOURCES).map(({ title, url }) => ({ title, url }));
 }
 
 // Groq rejects its own output with this code when the model writes a malformed tool call.
@@ -63,6 +74,7 @@ async function generateReply(input, stats, send) {
   const messages = buildMessages(input);
   const failed = new Map();
   let searchResults = "";
+  let sources;
   let result = { text: "" };
 
   try {
@@ -72,14 +84,16 @@ async function generateReply(input, stats, send) {
     if (toolCalls.length) {
       send({ status: "search" });
       const results = await Promise.all(toolCalls.map((call, i) => runToolCall(call, i, stats)));
-      searchResults = results.join("\n\n");
+      searchResults = results.map((r) => r.text).join("\n\n");
+      const found = pickSources(results.flatMap((r) => r.sources));
+      if (found.length) sources = found;
 
       // Second call: no tools included at all, so the model
       // structurally cannot attempt another tool call here.
       const second = await trackedCall(stats, failed, send, [
         ...messages,
         { role: "assistant", content, tool_calls: toolCalls.map(({ index: _, ...call }) => call) },
-        ...toolCalls.map((call, i) => ({ role: "tool", tool_call_id: call.id, content: results[i] })),
+        ...toolCalls.map((call, i) => ({ role: "tool", tool_call_id: call.id, content: results[i].text })),
       ]);
       result = second.result;
     } else {
@@ -88,7 +102,7 @@ async function generateReply(input, stats, send) {
   } catch (err) {
     if (!isToolFailure(err) || err.partial) throw err;
   }
-  if (result.text) return result;
+  if (result.text) return { ...result, sources };
 
   // Empty reply or failed tool call: one more try as a plain prompt with more room.
   const plain = searchResults
@@ -96,11 +110,11 @@ async function generateReply(input, stats, send) {
     : messages;
   ({ result } = await trackedCall(stats, failed, send, plain, { maxTokens: 2000 }));
   if (!result.text) throw new UpstreamError("empty", "empty_reply");
-  return result;
+  return { ...result, sources };
 }
 
 // Answers with one JSON object per line: the events of createReplyStream, then
-// { done: true, text, speech, memory }. A failure before the first event is a normal JSON error with
+// { done: true, text, speech, memory, sources }. A failure before the first event is a normal JSON error with
 // its own status; a later one is a last line with { error, code }.
 export default async function handler(req, res) {
   const startedAt = Date.now();
@@ -156,11 +170,13 @@ export default async function handler(req, res) {
   }
   stats.mode = input.mode;
   if (input.nudge) stats.nudge = true;
+  const file = input.file || input.history?.findLast((item) => item.file)?.file;
+  if (file) stats.file = file.pdf ? "pdf" : "text";
 
   try {
-    const { text, speech, memory } = await generateReply(input, stats, send);
+    const { text, speech, memory, sources } = await generateReply(input, stats, send);
     // `model` lets a deploy be checked without opening the logs.
-    send({ done: true, text, speech, memory, model: [stats.model, stats.fallback_reason].filter(Boolean).join("; ") });
+    send({ done: true, text, speech, memory, sources, model: [stats.model, stats.fallback_reason].filter(Boolean).join("; ") });
     return finish(200, {});
   } catch (err) {
     const known = err instanceof UpstreamError;

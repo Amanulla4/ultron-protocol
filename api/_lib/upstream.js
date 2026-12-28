@@ -1,5 +1,6 @@
 const GROQ_TIMEOUT_MS = 12_000;
 const GEMINI_TIMEOUT_MS = 8_000;
+const PDF_TIMEOUT_MS = 25_000; // it reads the whole file before the first word
 const STREAM_TIMEOUT_MS = 25_000; // for the rest of a reply once its first words are here
 const TAVILY_TIMEOUT_MS = 8_000;
 const FISH_TIMEOUT_MS = 20_000;
@@ -28,7 +29,7 @@ const GEMINI = {
 // Flash models often took over 8. Free limits are counted per model, so a second model of
 // each provider helps when the first is busy. `extraTokens` leaves room for hidden reasoning and,
 // on Gemini, for long written answers (Groq counts it against its small limits). `textOnly`
-// marks a model that cannot see photos.
+// marks a model that cannot see photos. Only Gemini can read a PDF.
 const MODELS = [
   { provider: GEMINI, extraTokens: 2800, params: { model: "gemini-3.5-flash-lite", reasoning_effort: "minimal" } },
   { provider: GEMINI, extraTokens: 4000, params: { model: "gemini-3.6-flash", reasoning_effort: "minimal" } },
@@ -106,15 +107,16 @@ function addToolCalls(calls, deltas) {
 // `failed` maps each model given up on to a short reason. Pass the same Map for a whole
 // request, so its later calls do not wait for those models again.
 export async function callModel(messages, { failed = new Map(), ...options } = {}) {
-  const hasPhoto = messages.some((m) => Array.isArray(m.content));
-  const able = MODELS.filter((model) => !(hasPhoto && model.textOnly));
+  const media = messages.flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((part) => part.image_url);
+  const hasPdf = media.some((part) => part.image_url.url.startsWith("data:application/pdf"));
+  const able = MODELS.filter((model) => (hasPdf ? model.provider === GEMINI : !(media.length && model.textOnly)));
   const models = able.filter(
     ({ provider, params }, i) =>
       i === able.length - 1 || (!failed.has(params.model) && (provider !== GEMINI || process.env.GEMINI_API_KEY)),
   );
   for (const [i, model] of models.entries()) {
     try {
-      return await requestModel(model, messages, options);
+      return await requestModel(model, messages, { ...options, timeoutMs: hasPdf ? PDF_TIMEOUT_MS : model.provider.timeoutMs });
     } catch (err) {
       // Part of the reply may already be on the user's screen, so nobody else can take over.
       if (err.partial) throw err;
@@ -143,9 +145,9 @@ const withoutExtras = (message) =>
     : message;
 
 // Resolves with the finished message, after passing its words to `onText` as they come.
-async function requestModel({ provider, params, extraTokens }, messages, { tools, maxTokens = 1200, onText }) {
+async function requestModel({ provider, params, extraTokens }, messages, { tools, maxTokens = 1200, onText, timeoutMs }) {
   const key = process.env[provider.key];
-  if (!key) throw new UpstreamError("config", "missing_groq_key");
+  if (!key) throw new UpstreamError("config", `missing_${provider.key}`);
 
   const body = {
     ...params,
@@ -160,7 +162,7 @@ async function requestModel({ provider, params, extraTokens }, messages, { tools
   }
 
   const controller = new AbortController();
-  let timer = setTimeout(() => controller.abort(), provider.timeoutMs);
+  let timer = setTimeout(() => controller.abort(), timeoutMs);
   const reply = { model: params.model, content: "", toolCalls: [], finishReason: null, usage: null };
   let started = false;
   try {
@@ -203,6 +205,7 @@ async function requestModel({ provider, params, extraTokens }, messages, { tools
   }
 }
 
+// Resolves with the results as `text` for the model and the pages they came from as `sources`.
 export async function tavilySearch(query) {
   if (!process.env.TAVILY_API_KEY) throw new UpstreamError("config", "missing_tavily_key");
 
@@ -219,7 +222,11 @@ export async function tavilySearch(query) {
   }
   if (!res.ok || !data) throw new UpstreamError("upstream", `http_${res.status}`);
 
-  return (data.results || []).map((r) => `${r.title}: ${r.content}`).join("\n\n") || "No results found.";
+  const results = data.results || [];
+  return {
+    text: results.map((r) => `${r.title}: ${r.content}`).join("\n\n") || "No results found.",
+    sources: results.map(({ title, url, score }) => ({ title, url, score })),
+  };
 }
 
 // Yields the spoken text as raw samples, as fast as Fish Audio makes them.

@@ -96,8 +96,9 @@ Success is a stream with one JSON object per line (`application/x-ndjson`):
   32 kHz. `token` is `null` when no voice is set up.
 - `{ "status": "search" }`: a web search has started.
 - `{ "text" }`: everything to show so far, with Markdown in the written part.
-- `{ "done": true, "text", "speech", "memory", "model" }`: the finished answer. In chat,
+- `{ "done": true, "text", "speech", "memory", "sources", "model" }`: the finished answer. In chat,
   `memory` can hold a new `name` and new `facts` to remember, otherwise it is `null`.
+  `sources` lists the web pages a search found as `{ title, url }`, and is left out without a search.
 
 The voice parts come first, so Ultron can start talking before the answer is finished.
 A failure after the first line is sent as a last line with `error` and `code`. Any earlier

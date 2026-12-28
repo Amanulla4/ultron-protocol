@@ -209,7 +209,7 @@ export default function ChatScreen({ onBack }) {
       );
       if (request !== requestRef.current) return;
       if (answer.memory && !isNudge) changeMemory(addToMemory(memoryRef.current, answer.memory));
-      finished = { full: answer.text, speech: answer.speech };
+      finished = { full: answer.text, speech: answer.speech, sources: answer.sources };
       change(finished); // does nothing if no word is on screen yet
       typer.end(answer.text);
       speech?.end(answer);

@@ -4,6 +4,7 @@ import Caret from "./Caret";
 import CardActions from "./CardActions";
 import CopyButton from "./CopyButton";
 import Markdown from "./Markdown";
+import SourceLinks from "./SourceLinks";
 import { splitDetail, withoutMarks } from "../utils/markdown";
 
 const ACTION = "flex min-h-11 items-center gap-2 text-sm text-mute transition-colors hover:text-bright";
@@ -44,6 +45,7 @@ export default function ChatBubble({ message, onEdit, onRegenerate }) {
         </div>
       )}
       {typing && <Caret />}
+      {!typing && message.sources && <SourceLinks sources={message.sources} />}
       {!typing && (
         <div className="mt-1 flex flex-wrap gap-x-4">
           <CopyButton text={shown} />
