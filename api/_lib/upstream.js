@@ -1,6 +1,6 @@
 const GROQ_TIMEOUT_MS = 12_000;
 const GEMINI_TIMEOUT_MS = 8_000;
-const STREAM_TIMEOUT_MS = 15_000; // for the rest of a reply once its first words are here
+const STREAM_TIMEOUT_MS = 25_000; // for the rest of a reply once its first words are here
 const TAVILY_TIMEOUT_MS = 8_000;
 const FISH_TIMEOUT_MS = 20_000;
 
@@ -26,11 +26,12 @@ const GEMINI = {
 // Tried in order. Gemini writes the best Hinglish, and is skipped when its key is not set.
 // Flash-Lite comes first because it answers in about 2 seconds; on the free tier the bigger
 // Flash models often took over 8. Free limits are counted per model, so a second model of
-// each provider helps when the first is busy. `extraTokens` leaves room for hidden reasoning, and
-// `textOnly` marks a model that cannot see photos.
+// each provider helps when the first is busy. `extraTokens` leaves room for hidden reasoning and,
+// on Gemini, for long written answers (Groq counts it against its small limits). `textOnly`
+// marks a model that cannot see photos.
 const MODELS = [
-  { provider: GEMINI, extraTokens: 600, params: { model: "gemini-3.5-flash-lite", reasoning_effort: "minimal" } },
-  { provider: GEMINI, extraTokens: 1800, params: { model: "gemini-3.6-flash", reasoning_effort: "minimal" } },
+  { provider: GEMINI, extraTokens: 2800, params: { model: "gemini-3.5-flash-lite", reasoning_effort: "minimal" } },
+  { provider: GEMINI, extraTokens: 4000, params: { model: "gemini-3.6-flash", reasoning_effort: "minimal" } },
   {
     provider: GROQ,
     extraTokens: 1800,

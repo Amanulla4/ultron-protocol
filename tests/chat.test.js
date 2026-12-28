@@ -94,7 +94,8 @@ describe("validation", () => {
     "missing message": { mode: "chat" },
     "blank message": { mode: "chat", message: "   " },
     "non-text message": { mode: "predict", message: { a: 1 } },
-    "long message": { mode: "chat", message: "x".repeat(1001) },
+    "long message": { mode: "chat", message: "x".repeat(4001) },
+    "long goal": { mode: "predict", message: "x".repeat(1001) },
     "roast without name": { mode: "roast", fact: "late riser" },
     "long name": { mode: "roast", name: "x".repeat(61) },
     "history not a list": { mode: "chat", message: "hi", history: "system" },
@@ -268,6 +269,41 @@ describe("spoken version", () => {
     mockFetch({ groq: [answer("अरे, क्या", "length"), answer(raw)] });
     const res = await send({ mode: "chat", message: "hi" });
     assert.equal(res.body.text, "Arre, kya hua?");
+  });
+});
+
+describe("written answers", () => {
+  const detail = "### Plan\n1. **Uthna** 6 baje.\n\n```js\nlet a = [[1]];\n```";
+
+  it("are shown but not spoken", async () => {
+    const speech = "आसान है। बस ये कर लो।";
+    mockFetch({ groq: [answer(`${speech}\n[[ROMAN]]\nAasaan hai. Bas ye kar lo.\n\n${detail}`)] });
+    const { events, body } = await send({ mode: "chat", message: "plan banao" });
+    assert.deepEqual(body, { text: `Aasaan hai. Bas ye kar lo.\n\n${detail}`, speech, memory: null });
+    assert.equal(events.filter((e) => e.say).map((e) => e.say).join(" "), speech);
+  });
+
+  it("are not spoken in one-part replies either, and marks are never spoken", async () => {
+    mockFetch({ groq: [answer(`This is **easier** than you think. Do it.\n\n${detail}`)] });
+    const { events, body } = await send({ mode: "chat", message: "Can you make a plan for me?" });
+    assert.equal(body.text, `This is **easier** than you think. Do it.\n\n${detail}`);
+    assert.equal(body.speech, "This is easier than you think. Do it.");
+    assert.equal(events.filter((e) => e.say).map((e) => e.say).join(" "), body.speech);
+  });
+
+  it("are refused on a call", async () => {
+    mockFetch({ groq: [answer("ok"), answer("ok")] });
+    await send({ mode: "chat", message: "plan", call: true });
+    await send({ mode: "chat", message: "plan" });
+    const [call, chat] = groqCalls().map((c) => c.body.messages.at(-1).content);
+    assert.match(call, /^CALL/);
+    assert.doesNotMatch(chat, /CALL:/);
+  });
+
+  it("tell the browser about a web search before it starts", async () => {
+    mockFetch({ groq: [toolCall(), answer("CSK.")], tavily: [searchHit] });
+    const { events } = await send({ mode: "chat", message: "ipl?" });
+    assert.deepEqual(events[0], { status: "search" });
   });
 });
 

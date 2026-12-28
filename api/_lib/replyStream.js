@@ -1,3 +1,4 @@
+import { withoutMarks } from "../../src/utils/markdown.js";
 import { parseReply } from "./prompts.js";
 import { createVoiceToken } from "./voiceToken.js";
 
@@ -21,7 +22,7 @@ function takePart(pending, size, last) {
 
 // Turns the model's raw output into events while it is still being written:
 //   { say, token }  the next part of the spoken version, ready for /api/speak
-//   { text }        everything to show so far
+//   { text }        everything to show so far, with Markdown in the written part
 export function createReplyStream(send) {
   let raw = "";
   let spoken = 0;
@@ -36,12 +37,12 @@ export function createReplyStream(send) {
 
   function update(last) {
     const reply = parseReply(raw, !last);
-    const { source, split } = reply;
+    const { source, talkDone } = reply;
     for (;;) {
       const pending = source.slice(spoken);
-      const length = takePart(pending, PART_SIZES[Math.min(parts, PART_SIZES.length - 1)], last || split);
+      const length = takePart(pending, PART_SIZES[Math.min(parts, PART_SIZES.length - 1)], last || talkDone);
       if (!length) break;
-      const say = pending.slice(0, length).trim();
+      const say = withoutMarks(pending.slice(0, length));
       spoken += length;
       if (!say) continue;
       parts++;

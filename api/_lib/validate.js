@@ -2,10 +2,11 @@ export const MODES = ["chat", "roast", "predict", "origin", "battle"];
 
 export const LIMITS = {
   message: 1000,
+  chatMessage: 4000, // room for pasted code or text
   name: 60,
   fact: 300,
   historyItems: 20,
-  historyContent: 2000,
+  historyContent: 6000,
   image: 2_000_000, // characters of base64, far above what the app sends
   memoryFacts: 25,
   memoryFact: 120,
@@ -103,12 +104,13 @@ export function validateBody(body) {
 
   // With `nudge` there is no message: the user has gone quiet and Ultron speaks first.
   const nudge = body.mode === "chat" && body.nudge === true;
-  const clean = { mode: body.mode, message: nudge ? "" : text(body.message, "message", { max: LIMITS.message }) };
+  const clean = { mode: body.mode, message: nudge ? "" : text(body.message, "message", { max: body.mode === "chat" ? LIMITS.chatMessage : LIMITS.message }) };
   if (body.mode === "chat") {
     clean.history = cleanHistory(body.history);
     clean.memory = cleanMemory(body.memory);
     if (nudge) clean.nudge = true;
     else clean.image = photo(body.image);
+    if (body.call === true) clean.call = true;
   }
   return clean;
 }

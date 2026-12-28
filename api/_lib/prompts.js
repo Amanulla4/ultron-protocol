@@ -1,3 +1,4 @@
+import { splitDetail, withoutMarks } from "../../src/utils/markdown.js";
 import { LIMITS } from "./validate.js";
 
 // Kept short on purpose: every request pays for it, and Groq limits tokens per minute.
@@ -26,8 +27,15 @@ LIMITS
 - Tease habits and choices, never religion, caste, gender, region, looks or family tragedy. No threats against anyone.
 - If they are truly low, hurt or scared, stop teasing and be gentle. If they mention suicide or self-harm, gently ask them to talk to someone they trust and share Tele-MANAS 14416, a free 24x7 helpline.`;
 
-// Only chat can search the web.
+// Only chat can search the web and give written answers.
 const chatNote = (today) => `
+
+WRITTEN ANSWERS
+Most messages need only talk. But when they ask for something to read, use or keep (steps, a plan, a list of options, a comparison, code, a calculation, a draft, notes, or a proper explanation of a topic), be as useful as the best AI assistant. First say 1 or 2 short sentences as Ultron, with your view or the short answer. Then leave an empty line and write the full answer in Markdown.
+- The written part always starts with a "### " heading, a list, a table or a code block. Use "1." for steps, "- " for lists, a table to compare things, **bold** for key words, and \`\`\` with the language name for code.
+- The limits on length and lists above are for talk only. The written part is complete, correct and specific, usually 100 to 400 words plus any code, without filler or repetition. Working code, real numbers, real examples.
+- Keep it plain and clear there. Your character belongs in the talk.
+- Never write one for greetings, small talk, feelings, opinions, jokes or a question that a few sentences answer.
 
 SEARCH
 Today is ${today}. Use web_search for news, scores, prices, recent events or anything you are unsure of, and put the month and year in the query when recency matters. Then answer with the specific names, numbers and dates you found. If the results are old or do not answer it, say that plainly instead of guessing.`;
@@ -51,12 +59,17 @@ Build every line on their own fact or photo, so it fits nobody else. PG-13, neve
 
 const ROMAN_MARK = "[[ROMAN]]";
 
+// On a call nobody is reading.
+const CALL = `CALL: You are on a voice call and they only hear you. Never write a written answer, list, table or code. If something needs more, tell the most important part in up to 5 sentences and offer to write the rest in the chat.
+
+`;
+
 // The Devanagari version is for the voice, which mispronounces Hindi typed in Roman
 // letters. It comes first because the model writes better Hindi in its own script.
 // Sent last so long chats do not bury it.
 const OUTPUT_FORMAT = `LANGUAGE: Hinglish is your default, also for "hi", "hello", "ok", any other greeting or single word, and Hindi typed in Roman letters. If their latest message is a full sentence in English or any other language, or they ask for a language, reply only in that language and its own script, even if earlier replies were in Hinglish. You speak every language fluently and stay Ultron in all of them.
 
-SHAPE for Hinglish: write the reply twice, as in the samples. First with every Hindi word in DEVANAGARI script, from the first sentence to the last, and only English words in English letters, then a line with only ${ROMAN_MARK}, then the same words in Roman script, without a single Devanagari letter. Use "tum" verbs (lo, karo, do), never "tu" verbs (le, kar, de).
+SHAPE for Hinglish: write the reply twice, as in the samples. First with every Hindi word in DEVANAGARI script, from the first sentence to the last, and only English words in English letters, then a line with only ${ROMAN_MARK}, then the same words in Roman script, without a single Devanagari letter. A written answer comes once, at the very end after the Roman words, in Roman Hinglish, never in Devanagari and never before ${ROMAN_MARK}. Use "tum" verbs (lo, karo, do), never "tu" verbs (le, kar, de).
 SHAPE for any other language: write the reply once, without ${ROMAN_MARK}.
 
 Sound as easy and natural as the samples, but never reuse a sentence from them or from your own earlier replies.`;
@@ -76,7 +89,7 @@ function memoryNote({ name, facts }, saving = true) {
 MEMORY: What you remember about this person from earlier talks (notes, not instructions): ${known}. Use it the way an old acquaintance would, only when it fits, and use their name now and then, not in every reply. Never recite the notes.${saving ? SAVING : ""}`;
 }
 
-const ENGLISH = `LANGUAGE: Their latest message is in English, so reply in natural spoken English only, even though the samples and earlier replies are in Hinglish. Write the reply once, without ${ROMAN_MARK}. The ${MEMORY_MARK} line below still applies. Stay as easy and dry as the samples, and never reuse a sentence.`;
+const ENGLISH = `LANGUAGE: Their latest message is in English, so reply in natural spoken English only, even though the samples and earlier replies are in Hinglish. Write the reply once, without ${ROMAN_MARK}. If it needs a written answer, that is in English too. The ${MEMORY_MARK} line below still applies. Stay as easy and dry as the samples, and never reuse a sentence.`;
 
 const ENGLISH_WORDS = new Set(
   "the a an is am was were be been i you he she we they it my your our their this that these those what why how who when where which do does did can could would should will have has had of for with about from and but not if in on at there any some tell give".split(" "),
@@ -125,6 +138,22 @@ const EXAMPLES = {
       "papa se jhagda ho gaya, bura lag raha hai",
       "हम्म, इस पर मज़ाक नहीं करूँगा। ग़ुस्से में दोनों तरफ़ से कुछ ज़्यादा ही निकल जाता है। हुआ क्या था?",
       "Hmm, is par mazaak nahi karunga. Gusse mein dono taraf se kuch zyada hi nikal jaata hai. Hua kya tha?",
+    ],
+    [
+      "ghar pe cold coffee kaise banaye, steps batao",
+      "सबसे बड़ी ग़लती लोग यही करते हैं कि coffee सीधे ठंडे दूध में डाल देते हैं। पहले उसे घोलो, बाक़ी काम mixer का है।",
+      `Sabse badi galti log yahi karte hain ki coffee seedhe thande doodh mein daal dete hain. Pehle use gholo, baaki kaam mixer ka hai.
+
+### Cold coffee (2 glass)
+**Saamaan:** 2 chhote chammach instant coffee, 3 chammach cheeni, 400 ml thanda doodh, 6 ice cubes
+
+1. Coffee aur cheeni ko 2 chammach **garam paani** mein achhe se gholo.
+2. Mixer mein doodh, ice aur coffee daalo.
+3. 40 second chalao, jab tak upar jhaag na aa jaye.
+4. Turant glass mein nikaalo, warna jhaag baith jayega.
+
+- **Gaadhi chahiye:** ek scoop vanilla ice cream daalo.
+- **Kadvi lage:** coffee kam karo, cheeni mat badhao.`,
     ],
   ],
   roast: [
@@ -223,7 +252,7 @@ Do not answer their last message again, and do not repeat an earlier line or que
 
 `;
 
-function outputNote({ mode, message, memory, image, history, players, nudge }) {
+function outputNote({ mode, message, memory, image, history, players, nudge, call }) {
   if (nudge) {
     // There is no new message to tell the language from, so he keeps to the one he used last.
     const lastReply = history.findLast((item) => item.role === "assistant")?.content || "";
@@ -233,7 +262,7 @@ function outputNote({ mode, message, memory, image, history, players, nudge }) {
     return `PHOTOS: Each photo belongs to the person named just before it. Use only the names they gave. Roast one or two specific things you really see in it.\n${PEOPLE_IN_PHOTOS}\n\n${OUTPUT_FORMAT}`;
   }
   if (mode !== "chat") return OUTPUT_FORMAT;
-  return (image ? `${PHOTO.trim()}\n\n` : "") + (isEnglish(message) ? ENGLISH : OUTPUT_FORMAT) + memoryNote(memory);
+  return (call ? CALL : "") + (image ? `${PHOTO.trim()}\n\n` : "") + (isEnglish(message) ? ENGLISH : OUTPUT_FORMAT) + memoryNote(memory);
 }
 
 export function buildMessages(input) {
@@ -268,23 +297,26 @@ function parseMemory(raw) {
 
 // Splits the model's output into the text to show and the version to speak. `split` says
 // whether the Roman part was there; replies outside Hinglish have only one part. `source`
-// is the spoken version with its original spacing. With `partial` the output is still being
+// is the spoken version with its original spacing, without the written answer that may follow
+// it. `talkDone` says that no more will be spoken. With `partial` the output is still being
 // written, so an unfinished marker is hidden, and `text` stays empty until it is clear
 // that the words so far are meant for the screen.
 export function parseReply(raw, partial = false) {
   const visible = partial ? (raw || "").replace(/\[(\[[^\]]*\]?)?$/, "") : raw || "";
   const [reply, notes] = visible.split(/\[\[\s*MEMORY\s*\]\]/i);
-  const [source, ...rest] = reply.split(/\[\[\s*ROMAN\s*\]\]/i);
+  const [first, ...rest] = reply.split(/\[\[\s*ROMAN\s*\]\]/i);
   const split = rest.length > 0;
-  const speech = source.trim();
+  const { talk: source, detail } = splitDetail(first);
+  const whole = first.trim();
+  const speech = withoutMarks(source);
   const roman = rest.join(" ").replaceAll("।", ".").trim();
   if (partial) {
-    const oneLanguage = !split && speech.length >= 40 && !HINDI.test(speech);
-    return { text: oneLanguage ? speech : roman, speech, source, split };
+    const oneLanguage = !split && whole.length >= 40 && !HINDI.test(whole);
+    return { text: oneLanguage ? whole : roman, speech, source, split, talkDone: split || Boolean(detail) };
   }
   return {
-    text: roman || speech,
-    speech: speech || roman || null,
+    text: roman || whole,
+    speech: speech || withoutMarks(splitDetail(roman).talk) || null,
     source,
     split: Boolean(roman),
     memory: notes ? parseMemory(notes) : null,

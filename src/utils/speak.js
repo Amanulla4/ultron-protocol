@@ -1,3 +1,4 @@
+import { splitDetail, withoutMarks } from "./markdown.js";
 import { getCtx } from "./sounds.js";
 import { VOICE_SAMPLE_RATE, createResampler, createSampleReader } from "./pcm.js";
 import { ULTRON_SPEED, createUltronVoice } from "./ultronVoice.js";
@@ -308,7 +309,8 @@ export function speakText(answer) {
 }
 
 // `speech` is the reply in Devanagari, which only a Hindi voice can read.
-async function speakInBrowser({ text, speech }, signal, onStart) {
+async function speakInBrowser({ text: written, speech }, signal, onStart) {
+  const text = withoutMarks(splitDetail(written).talk);
   if (!("speechSynthesis" in window) || !text) return;
 
   const voices = await (voicePromise ??= loadVoices());

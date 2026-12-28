@@ -21,6 +21,15 @@ it("shows whole words, and holds back one that may still grow", async () => {
   assert.deepEqual([seen, isDone()], [["Aao,", "Aao, baitho.", "Aao, baitho. Bolo."], 1]);
 });
 
+it("shows several words at a time when far behind, without losing any", async () => {
+  const { typer, seen } = setup();
+  const text = "ek do teen ".repeat(200).trim();
+  typer.end(text);
+  await wait(400);
+  assert.equal(seen.at(-1), text);
+  assert.ok(seen.length < 300);
+});
+
 it("ends on the final text even when the draft was different", async () => {
   const { typer, seen, isDone } = setup();
   typer.write("Ek do teen char");

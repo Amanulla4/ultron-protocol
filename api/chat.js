@@ -70,6 +70,7 @@ async function generateReply(input, stats, send) {
     const { content, toolCalls } = first.reply;
 
     if (toolCalls.length) {
+      send({ status: "search" });
       const results = await Promise.all(toolCalls.map((call, i) => runToolCall(call, i, stats)));
       searchResults = results.join("\n\n");
 

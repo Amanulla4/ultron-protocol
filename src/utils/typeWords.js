@@ -1,4 +1,5 @@
 const WORD_MS = 60;
+const CATCH_UP = 120; // letters waiting for each extra word shown at a time
 
 // The next word with the space before it. Scripts without spaces go two letters at a time,
 // and very long words in pieces.
@@ -15,14 +16,16 @@ export function typeWords({ onShow, onDone, wordMs = WORD_MS }) {
 
   function step() {
     timer = null;
-    NEXT.lastIndex = at;
-    const next = at < target.length && NEXT.test(target) ? NEXT.lastIndex : target.length;
-    // The last word may still be growing.
-    if (next === target.length && !ended) return;
-    if (next > at) {
+    const from = at;
+    // Long answers arrive faster than one word at a time could show them.
+    for (let words = Math.ceil((target.length - at) / CATCH_UP); words > 0 && at < target.length; words--) {
+      NEXT.lastIndex = at;
+      const next = NEXT.test(target) ? NEXT.lastIndex : target.length;
+      if (next === target.length && !ended) break; // the last word may still be growing
       at = next;
-      onShow(target.slice(0, at).trimEnd());
     }
+    if (at > from) onShow(target.slice(0, at).trimEnd());
+    else if (!ended) return;
     if (at < target.length) timer = setTimeout(step, wordMs);
     else onDone?.();
   }

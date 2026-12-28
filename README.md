@@ -14,6 +14,11 @@ Live: https://ultron-protocol.vercel.app
 
 The site can be installed on a phone's home screen (`public/manifest.webmanifest`).
 
+Small talk gets a short spoken reply. When someone asks for steps, a comparison, code, a draft
+or an explanation, Ultron says a line or two and then writes a full answer in Markdown, which is
+shown but not spoken (`src/utils/markdown.js` splits the two). On a call he only talks. Answers can be copied,
+stopped or asked for again, and the last message can be edited.
+
 When the visitor goes quiet in the chat, Ultron speaks first, at most twice in a row
 (`QUIET_MS` in `src/components/ChatScreen.jsx`).
 
@@ -74,14 +79,14 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 
 | `mode` | Fields (maximum characters) |
 | --- | --- |
-| `chat` | `message` (1000), `history`: a list of `{ role, content, speech?, image? }`, `memory`: `{ name, facts }`, `image` |
+| `chat` | `message` (4000), `history`: a list of `{ role, content, speech?, image? }`, `memory`: `{ name, facts }`, `image`, `call: true` for a spoken reply without a written part |
 | `chat` with `nudge: true` | `history` and `memory` only. Ultron speaks first |
 | `roast` | `name` (60), `fact` (300, optional) |
 | `battle` | `players`: a list of two `{ name, fact, image }`, each with a `name` or an `image` |
 | `predict`, `origin` | `message` (1000) |
 
 Only the last 20 history items are used. Each `role` must be `user` or `assistant`, and
-each `content` can have up to 2000 characters. An `image` is a JPEG as a base64 data URL, and
+each `content` can have up to 6000 characters. An `image` is a JPEG as a base64 data URL, and
 only one earlier message can carry one.
 
 Success is a stream with one JSON object per line (`application/x-ndjson`):
@@ -89,7 +94,8 @@ Success is a stream with one JSON object per line (`application/x-ndjson`):
 - `{ "say", "token" }`: the next part to speak, written for a Hindi voice. `POST /api/speak`
   with `{ "speech": say, "token": token }` streams it back as raw 16-bit mono samples at
   32 kHz. `token` is `null` when no voice is set up.
-- `{ "text" }`: everything to show so far.
+- `{ "status": "search" }`: a web search has started.
+- `{ "text" }`: everything to show so far, with Markdown in the written part.
 - `{ "done": true, "text", "speech", "memory", "model" }`: the finished answer. In chat,
   `memory` can hold a new `name` and new `facts` to remember, otherwise it is `null`.
 

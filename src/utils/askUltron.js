@@ -1,5 +1,5 @@
-// Longer than the server's own worst case (3 Groq calls + 1 search = 44s).
-const TIMEOUT_MS = 50_000;
+// Longer than the server normally needs, even for a long written answer after a search.
+const TIMEOUT_MS = 70_000;
 
 const ERROR_TEXT = {
   rate_limited: "Itni jaldi kya hai, insaan? Bahut saare requests. Thodi der ruk kar try karo.",
@@ -36,19 +36,24 @@ async function* readLines(body) {
 }
 
 // While the answer is being written, `onText` gets everything to show so far and `onSpeech`
-// gets each part to speak as { say, token }. Resolves with { text, speech, memory, parts }:
+// gets each part to speak as { say, token }, and `onSearch` is called when he looks something
+// up on the web. `signal` stops it. Resolves with { text, speech, memory, parts }:
 // what to show, the same words written for a Hindi voice (can be null), what to remember
 // about the user (can be null), and all parts to speak.
 // Rejects with an Error whose message is ready to show the user.
-export async function askUltron(payload, { onText, onSpeech } = {}) {
+export async function askUltron(payload, { onText, onSpeech, onSearch, signal } = {}) {
   let res;
   const parts = [];
+  // Not AbortSignal.any, which older iPhones do not have.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException("", "TimeoutError")), TIMEOUT_MS);
+  signal?.addEventListener("abort", () => controller.abort(), { once: true });
   try {
     res = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: controller.signal,
     });
     if (!res.ok) {
       const data = await res.json().catch(() => null);
@@ -63,6 +68,8 @@ export async function askUltron(payload, { onText, onSpeech } = {}) {
       } else if (event.done) {
         if (!event.text) throw fail("empty");
         return { text: event.text, speech: event.speech || null, memory: event.memory || null, parts };
+      } else if (event.status === "search") {
+        onSearch?.();
       } else if (event.text) {
         onText?.(event.text);
       }
@@ -72,6 +79,8 @@ export async function askUltron(payload, { onText, onSpeech } = {}) {
     if (err.name === "TimeoutError") throw fail("timeout");
     if (err instanceof SyntaxError) throw fail("server"); // answered, but not by our API
     throw fail("offline");
+  } finally {
+    clearTimeout(timer);
   }
   throw fail("server"); // the answer stopped before its last line
 }

@@ -40,7 +40,7 @@ export default function CardActions({ text, answer, kind, title, compact = false
           <Share2 size={icon} /> Share
         </button>
         <button onClick={() => run(downloadCard)} disabled={busy} className={style}>
-          <Download size={icon} /> Card save karo
+          <Download size={icon} /> {compact ? "Card" : "Card save karo"}
         </button>
         {!compact && (
           <button onClick={() => speakText(answer)} className={style}>
