@@ -571,10 +571,10 @@ describe("Gemini", () => {
 });
 
 it("tells English sentences from Hinglish and other languages", () => {
-  for (const text of ["What do you think about humans?", "Could you help me sleep better?", "tell me a joke"]) {
+  for (const text of ["What do you think about humans?", "Could you help me sleep better?", "tell me a joke", "What should I do?"]) {
     assert.equal(isEnglish(text), true, text);
   }
-  for (const text of ["hello", "what is this yaar", "weekend pe kya karu?", "coffee ya chai", "life me problem", "¿Qué piensas de los humanos?", "तुला मराठी येते का?"]) {
+  for (const text of ["hello", "what is this yaar", "Iska summary do", "chapter 2 notes do", "short summary do", "weekend pe kya karu?", "coffee ya chai", "life me problem", "¿Qué piensas de los humanos?", "तुला मराठी येते का?"]) {
     assert.equal(isEnglish(text), false, text);
   }
 });

@@ -103,7 +103,7 @@ const ENGLISH_WORDS = new Set(
   "the a an is am was were be been i you he she we they it my your our their this that these those what why how who when where which do does did can could would should will have has had of for with about from and but not if in on at there any some tell give".split(" "),
 );
 const HINDI_WORDS = new Set(
-  "hai hain ho hu hoon tha thi ka ki ke ko se mein kya kyu kyun kaise kaun kab kahan nahi nhi mat aur par toh bhi yaar bhai mujhe tum tumhe mera meri tera batao bata karo karu kar raha rahi rahe hindi hinglish".split(" "),
+  "hai hain ho hu hoon tha thi ka ki ke ko se mein kya kyu kyun kaise kaun kab kahan nahi nhi mat aur par toh bhi yaar bhai mujhe tum tumhe mera meri tera batao bata karo karu kar raha rahi rahe iska iske iski isme uska uske uski ye yeh wo woh banao samjhao hindi hinglish".split(" "),
 );
 
 // The model tends to answer English in Hinglish, because the samples are, so plain English
@@ -111,7 +111,8 @@ const HINDI_WORDS = new Set(
 export function isEnglish(message) {
   const words = message.toLowerCase().match(/\p{L}+/gu) || [];
   if (words.length < 3 || words.some((word) => HINDI_WORDS.has(word))) return false;
-  return words.filter((word) => ENGLISH_WORDS.has(word)).length / words.length >= 0.3;
+  // A closing "do" is mostly the Hindi one, as in "summary do".
+  return words.filter((word, i) => ENGLISH_WORDS.has(word) && !(word === "do" && i === words.length - 1)).length / words.length >= 0.3;
 }
 
 // Samples set the tone and the output shape far more reliably than describing either one.
