@@ -1,5 +1,5 @@
 import React from "react";
-import { Pencil, RotateCcw } from "lucide-react";
+import { FileText, Pencil, RotateCcw } from "lucide-react";
 import Caret from "./Caret";
 import CardActions from "./CardActions";
 import CopyButton from "./CopyButton";
@@ -12,13 +12,19 @@ const ACTION = "flex min-h-11 items-center gap-2 text-sm text-mute transition-co
 // Ultron's words stand on the page by themselves; only the user's sit in a bubble. `onEdit`
 // and `onRegenerate` are given only for the messages where they make sense right now.
 export default function ChatBubble({ message, onEdit, onRegenerate }) {
-  const { role, shown, typing, thumb } = message;
+  const { role, shown, typing, thumb, file } = message;
 
   if (role === "user") {
     return (
       <div className="flex max-w-[80%] flex-col items-end self-end">
         <div className="max-w-full overflow-hidden rounded-[1.125rem] rounded-br-sm bg-panel">
           {thumb && <img src={thumb} alt="Tumhari bheji photo" className="max-h-72 w-full min-w-40 object-cover" />}
+          {file && (
+            <p className="flex items-center gap-2 border-b border-line px-4 py-3 text-sm text-bright">
+              <FileText size={18} className="shrink-0 text-ember" />
+              <span className="truncate">{file.name}</span>
+            </p>
+          )}
           <p className="px-4 py-3 leading-relaxed break-words whitespace-pre-wrap text-silver">{shown}</p>
         </div>
         {onEdit && (

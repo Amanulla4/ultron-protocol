@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
-import { ArrowUp, AudioLines, ImagePlus, Volume2, VolumeX, Mic, MicOff, NotebookPen, Square, Trash2, X } from "lucide-react";
+import { ArrowUp, AudioLines, FileText, Volume2, VolumeX, Mic, MicOff, NotebookPen, Square, Trash2, X } from "lucide-react";
+import AttachMenu from "./AttachMenu";
 import BackButton from "./BackButton";
 import CallScreen from "./CallScreen";
 import ChatBubble from "./ChatBubble";
@@ -11,6 +12,7 @@ import { canListen, createRecognizer } from "../utils/listen";
 import { loadChat, saveChat } from "../utils/chatStore";
 import { addToMemory, loadMemory, saveMemory } from "../utils/memoryStore";
 import { preparePhoto } from "../utils/photo";
+import { readFile } from "../utils/readFile";
 import { askUltron } from "../utils/askUltron";
 import { typeWords, wordDelay } from "../utils/typeWords";
 import ErrorNote from "./ErrorNote";
@@ -26,6 +28,12 @@ const OLD_CHARS = 1000;
 
 const PHOTO_MEMORY = 6; // a photo can still be asked about this many messages later
 const PHOTO_QUESTION = "Is photo par kya kahoge?";
+const FILE_QUESTION = "Is file mein kya hai?";
+
+// Said in place of a file that does not go along. Its content is never saved, so after a
+// refresh only the name is left.
+const fileMention = ({ name }, gone) => `(File bheji thi: ${name}.${gone ? " Ab wo khuli nahi hai. Zaroorat ho to dobara maango." : ""}) `;
+const hasContent = (file) => Boolean(file?.pdf || file?.text);
 
 // How long the user can be quiet before Ultron speaks first, by how many replies in a row he
 // has already given. After the last one he waits for the user.
@@ -62,9 +70,8 @@ export default function ChatScreen({ onBack }) {
   const [memory, setMemory] = useState(loadMemory);
   const [memoryOpen, setMemoryOpen] = useState(false);
   const memoryRef = useRef(memory);
-  const [photo, setPhoto] = useState(null);
-  const [photoError, setPhotoError] = useState("");
-  const fileRef = useRef(null);
+  const [attachment, setAttachment] = useState(null);
+  const [attachError, setAttachError] = useState("");
   const inputRef = useRef(null);
   const scrollRef = useRef(null);
   const followRef = useRef(true); // off while the user has scrolled up to read
@@ -190,21 +197,26 @@ export default function ChatScreen({ onBack }) {
 
     try {
       const last = isNudge ? {} : list.at(-1);
-      const { shown: message, image = last.thumb } = last;
+      const { shown, image = last.thumb } = last;
+      const file = hasContent(last.file) ? last.file : undefined;
+      const message = last.file && !file ? (fileMention(last.file, true) + shown).slice(0, MESSAGE_CHARS) : shown;
       const earlier = (isNudge ? list : list.slice(0, -1)).slice(-HISTORY_ITEMS);
       // The latest photo goes along again, so he can still see it. Older ones are only mentioned.
       const recentPhoto = image || isNudge ? undefined : earlier.slice(-PHOTO_MEMORY).findLast((m) => m.thumb);
+      // So does the latest file, for as long as the chat reaches back to it.
+      const recentFile = file || isNudge ? undefined : earlier.findLast((m) => hasContent(m.file));
       const history = earlier.map((m, i) => ({
         role: m.role === "user" ? "user" : "assistant",
-        content: `${m.thumb && m !== recentPhoto ? "(Photo bheji thi) " : ""}${m.full || m.shown}`.slice(
+        content: `${m.thumb && m !== recentPhoto ? "(Photo bheji thi) " : ""}${m.file && m !== recentFile ? fileMention(m.file, !isNudge && !hasContent(m.file)) : ""}${m.full || m.shown}`.slice(
           0,
           i < earlier.length - FULL_ITEMS ? OLD_CHARS : HISTORY_CHARS
         ),
         speech: m.speech?.slice(0, OLD_CHARS),
         image: m === recentPhoto ? m.image || m.thumb : undefined,
+        file: m === recentFile ? m.file : undefined,
       }));
       const answer = await askUltron(
-        { mode: "chat", nudge: isNudge || undefined, call: inCallRef.current || undefined, history, message, image, memory: memoryRef.current },
+        { mode: "chat", nudge: isNudge || undefined, call: inCallRef.current || undefined, history, message, image, file, memory: memoryRef.current },
         { onText: typer.write, onSpeech: speech?.add, onSearch: () => setSearching(true), signal: abort.signal }
       );
       if (request !== requestRef.current) return;
@@ -218,6 +230,8 @@ export default function ChatScreen({ onBack }) {
       if (request !== requestRef.current) return;
       typer.cancel();
       setMessages((prev) => prev.filter((m) => m.id !== id)); // half an answer is not kept
+      // A file nobody can read would make every later message fail too, so it is let go.
+      if (err.code === "file") setMessages((prev) => prev.map((m) => (m.file?.pdf ? { ...m, file: { name: m.file.name } } : m)));
       if (!isNudge) setError(err.message);
       return err.message;
     } finally {
@@ -229,7 +243,7 @@ export default function ChatScreen({ onBack }) {
     await speech?.finished;
   }
 
-  async function sendMessageWithText(text, { photo: sentPhoto, replaces, ...options } = {}) {
+  async function sendMessageWithText(text, { attachment: sent, replaces, ...options } = {}) {
     if (!text || loading) return;
     playBlip();
     followRef.current = true;
@@ -240,7 +254,7 @@ export default function ChatScreen({ onBack }) {
     // A rewritten message takes the place of the old one and of everything after it.
     const at = replaces ? all.findIndex((m) => m.id === replaces) : -1;
     const earlier = at < 0 ? all : all.slice(0, at);
-    const next = [...earlier, { id: crypto.randomUUID(), role: "user", shown: text, ...sentPhoto }];
+    const next = [...earlier, { id: crypto.randomUUID(), role: "user", shown: text, ...sent }];
     setMessages(next);
     return requestReply(next, options);
   }
@@ -260,14 +274,16 @@ export default function ChatScreen({ onBack }) {
     playBlip();
     setEditing(message.id);
     setInput(message.shown);
-    setPhoto(message.thumb ? { thumb: message.thumb, image: message.image } : null);
+    const { thumb, image, file } = message;
+    setAttachment(thumb ? { thumb, image } : hasContent(file) ? { file } : null);
+    setAttachError("");
     inputRef.current.focus();
   }
 
   function cancelEdit() {
     setEditing(null);
     setInput("");
-    setPhoto(null);
+    setAttachment(null);
   }
 
   function clearChat() {
@@ -288,23 +304,29 @@ export default function ChatScreen({ onBack }) {
   }
 
   function sendMessage() {
-    const text = input.trim() || (photo ? PHOTO_QUESTION : "");
+    const text = input.trim() || (attachment ? (attachment.file ? FILE_QUESTION : PHOTO_QUESTION) : "");
     if (!text || loading) return;
     setInput("");
-    setPhoto(null);
+    setAttachment(null);
     setEditing(null);
-    sendMessageWithText(text, { photo, replaces: editing });
+    sendMessageWithText(text, { attachment, replaces: editing });
   }
 
-  async function choosePhoto(event) {
-    const [file] = event.target.files;
-    event.target.value = ""; // so the same photo can be chosen again
-    if (!file) return;
-    setPhotoError("");
+  async function chooseFile(chosen) {
+    setAttachError("");
     try {
-      setPhoto(await preparePhoto(file));
+      setAttachment({ file: await readFile(chosen) });
+    } catch (err) {
+      setAttachError(err.message);
+    }
+  }
+
+  async function choosePhoto(file) {
+    setAttachError("");
+    try {
+      setAttachment(await preparePhoto(file));
     } catch {
-      setPhotoError("Ye photo khul nahi rahi. Koi doosri try karo.");
+      setAttachError("Ye photo khul nahi rahi. Koi doosri try karo.");
     }
   }
 
@@ -350,7 +372,7 @@ export default function ChatScreen({ onBack }) {
     setInCall(open);
   }
 
-  const busy = loading || error || inCall || listening || input || photo || memoryOpen || messages.at(-1)?.typing;
+  const busy = loading || error || inCall || listening || input || attachment || memoryOpen || messages.at(-1)?.typing;
   const quietMs = busy ? undefined : quietLimit(messages);
   const nudgeRef = useRef(nudge);
   useEffect(() => {
@@ -373,7 +395,7 @@ export default function ChatScreen({ onBack }) {
     };
   }, [quietMs, messages.length]);
 
-  const canSend = Boolean(input.trim() || photo);
+  const canSend = Boolean(input.trim() || attachment);
   const answering = loading || messages.at(-1)?.typing;
   const lastUserId = messages.findLast((m) => m.role === "user")?.id;
 
@@ -477,9 +499,9 @@ export default function ChatScreen({ onBack }) {
       )}
 
       <div className="mx-auto w-full max-w-2xl px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        {photoError && (
+        {attachError && (
           <p role="alert" className="px-2 pb-2 text-sm text-ember">
-            {photoError}
+            {attachError}
           </p>
         )}
         {editing && (
@@ -494,13 +516,25 @@ export default function ChatScreen({ onBack }) {
             </button>
           </div>
         )}
-        {photo && (
+        {attachment && (
           <div className="mb-3 flex items-center gap-3">
-            <img src={photo.thumb} alt="Chuni hui photo" className="size-16 rounded-xl object-cover" />
-            <p className="flex-1 text-sm leading-snug text-mute">Photo jawab ke liye Google ya Groq ke AI ko jayegi.</p>
+            {attachment.file ? (
+              <>
+                <FileText size={24} className="ml-2 shrink-0 text-ember" />
+                <div className="min-w-0 flex-1 text-sm leading-snug text-mute">
+                  <p className="truncate text-bright">{attachment.file.name}</p>
+                  File Google ya Groq ke free AI ko jayegi. ID ya bank ke kaagaz mat bhejna.
+                </div>
+              </>
+            ) : (
+              <>
+                <img src={attachment.thumb} alt="Chuni hui photo" className="size-16 rounded-xl object-cover" />
+                <p className="flex-1 text-sm leading-snug text-mute">Photo jawab ke liye Google ya Groq ke AI ko jayegi.</p>
+              </>
+            )}
             <button
-              onClick={() => setPhoto(null)}
-              aria-label="Photo hatao"
+              onClick={() => setAttachment(null)}
+              aria-label={attachment.file ? "File hatao" : "Photo hatao"}
               className="grid size-11 shrink-0 place-items-center rounded-full text-mute hover:text-bright"
             >
               <X size={18} />
@@ -508,15 +542,7 @@ export default function ChatScreen({ onBack }) {
           </div>
         )}
         <div className="flex items-end gap-1 rounded-[1.9rem] border border-line bg-panel p-1.5 focus-within:border-ember">
-          <input ref={fileRef} type="file" accept="image/*" onChange={choosePhoto} hidden />
-          <button
-            onClick={() => fileRef.current.click()}
-            title="Photo bhejo"
-            aria-label="Photo bhejo"
-            className="grid size-12 shrink-0 place-items-center rounded-full text-mute transition-colors hover:text-bright"
-          >
-            <ImagePlus size={20} />
-          </button>
+          <AttachMenu onPhoto={choosePhoto} onFile={chooseFile} />
           <textarea
             ref={inputRef}
             rows={1}
@@ -528,7 +554,7 @@ export default function ChatScreen({ onBack }) {
               sendMessage();
             }}
             maxLength={MESSAGE_CHARS}
-            placeholder={listening ? "Sun raha hoon" : photo ? "Photo ke baare mein" : "Kuch bolo"}
+            placeholder={listening ? "Sun raha hoon" : attachment ? (attachment.file ? "File ke baare mein" : "Photo ke baare mein") : "Kuch bolo"}
             aria-label="Ultron ko message"
             enterKeyHint="send"
             className="max-h-40 min-w-0 flex-1 resize-none bg-transparent py-3 text-base text-bright placeholder-mute outline-none"

@@ -25,7 +25,9 @@ When the visitor goes quiet in the chat, Ultron speaks first, at most twice in a
 Results can be shared or downloaded as an image card. Chat history is stored only in the
 visitor's browser, and the delete button in the chat header clears it. So is what Ultron
 remembers about the visitor (name and facts from the chat), which the notebook button shows
-and deletes. Both are sent along with each chat message, because the server keeps nothing.
+and deletes. Both are sent along with each chat message, because the server keeps nothing. A PDF or
+text file can be given in the chat too. It is held only until the page closes; after that just its
+name is left.
 
 ## Stack
 
@@ -79,7 +81,7 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 
 | `mode` | Fields (maximum characters) |
 | --- | --- |
-| `chat` | `message` (4000), `history`: a list of `{ role, content, speech?, image? }`, `memory`: `{ name, facts }`, `image`, `call: true` for a spoken reply without a written part |
+| `chat` | `message` (4000), `history`: a list of `{ role, content, speech?, image?, file? }`, `memory`: `{ name, facts }`, `image`, `file`, `call: true` for a spoken reply without a written part |
 | `chat` with `nudge: true` | `history` and `memory` only. Ultron speaks first |
 | `roast` | `name` (60), `fact` (300, optional) |
 | `battle` | `players`: a list of two `{ name, fact, image }`, each with a `name` or an `image` |
@@ -87,7 +89,9 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 
 Only the last 20 history items are used. Each `role` must be `user` or `assistant`, and
 each `content` can have up to 6000 characters. An `image` is a JPEG as a base64 data URL, and
-only one earlier message can carry one.
+only one earlier message can carry one. A `file` is `{ name, pdf }` with a PDF of up to 3 MB as a
+base64 data URL, or `{ name, text }` with up to 200,000 characters, with the same rule. Only Gemini
+reads PDFs, so they need `GEMINI_API_KEY`.
 
 Success is a stream with one JSON object per line (`application/x-ndjson`):
 
@@ -108,6 +112,7 @@ failure is a normal JSON response with these errors:
 | --- | --- | --- |
 | 400 | `bad_request` | Invalid input |
 | 405 | `method` | Not a POST request |
+| 422 | `file` | The PDF could not be opened |
 | 429 | `rate_limited` | Too many requests from this IP address |
 | 500 | `config`, `internal` | Missing API key, or an unexpected error |
 | 502 | `upstream`, `empty` | Groq failed, or returned no text twice |

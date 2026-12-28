@@ -22,6 +22,7 @@ export function loadChat() {
         shown: m.text,
         speech: typeof m.speech === "string" ? m.speech : undefined,
         thumb: isPhoto(m.thumb) ? m.thumb : undefined,
+        file: typeof m.fileName === "string" && m.fileName ? { name: m.fileName } : undefined,
         sources: cleanSources(m.sources),
       }));
   } catch {
@@ -37,7 +38,7 @@ export function saveChat(messages) {
     }
     // `full` is the whole reply even while it is still being typed out on screen. A reply
     // without it is still being written, and is not kept half done.
-    const saved = messages.filter((m) => !m.typing || m.full).slice(-MAX_MESSAGES).map((m) => ({ role: m.role, text: m.full || m.shown, speech: m.speech || undefined, thumb: m.thumb, sources: m.sources }));
+    const saved = messages.filter((m) => !m.typing || m.full).slice(-MAX_MESSAGES).map((m) => ({ role: m.role, text: m.full || m.shown, speech: m.speech || undefined, thumb: m.thumb, fileName: m.file?.name, sources: m.sources }));
     localStorage.setItem(KEY, JSON.stringify(saved));
   } catch {
     // The chat still works, it just will not be there next time.

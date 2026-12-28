@@ -7,6 +7,7 @@ const ERROR_TEXT = {
   busy: "Ultron abhi overloaded hai. Ek minute baad try karo.",
   timeout: "Response mein bahut time lag gaya. Dobara try karo.",
   offline: "Connection toot gaya. Apna internet check karo aur dobara try karo.",
+  file: "Ye PDF khul nahi rahi. Shayad us par password hai ya file kharab hai. Doosri file bhejo.",
   empty: "Ultron ne chup rehna choose kiya. Dobara try karo.",
 };
 const DEFAULT_ERROR = "Signal lost. Server mein gadbad hai, thodi der baad try karo.";
@@ -17,7 +18,7 @@ function fail(code, retryAfter) {
     const wait = retryAfter < 60 ? `${retryAfter} second` : `${Math.ceil(retryAfter / 60)} minute`;
     message = `Itni jaldi kya hai, insaan? ${wait} ruk kar try karo.`;
   }
-  return Object.assign(new Error(message), { ready: true });
+  return Object.assign(new Error(message), { ready: true, code });
 }
 
 // The answer comes as one JSON object per line, see api/chat.js.

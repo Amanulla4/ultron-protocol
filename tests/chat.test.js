@@ -285,6 +285,11 @@ describe("spoken version", () => {
     assert.equal(JSON.parse(logs[0]).status, 502);
   });
 
+  it("retries when the model stops in the middle of its first sentence", async () => {
+    mockFetch({ groq: [answer("सोने का भाव पूछ रहे हो, मतलब"), answer(raw)] });
+    assert.equal((await send({ mode: "chat", message: "hi" })).body.text, "Arre, kya hua?");
+  });
+
   it("retries when the output was cut off before the shown text", async () => {
     mockFetch({ groq: [answer("अरे, क्या", "length"), answer(raw)] });
     const res = await send({ mode: "chat", message: "hi" });
@@ -445,6 +450,9 @@ describe("files", () => {
     assert.deepEqual(calls[0].body.messages.at(-1).content, [{ type: "text", text: "samjhao" }, pdfPart]);
     assert.equal((await send(body)).statusCode, 502);
     assert.equal(groqCalls().length, 0);
+    mockFetch({ gemini: [failure(400, 400), failure(400, 400)] });
+    const locked = await send(body);
+    assert.deepEqual([locked.statusCode, locked.body.code], [422, "file"]);
   });
 });
 

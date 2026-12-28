@@ -30,7 +30,7 @@ const tools = [
 const MAX_SEARCHES = 2;
 const MAX_SOURCES = 4;
 const NO_RESULTS = { text: "Search unavailable right now.", sources: [] };
-const STATUS_BY_CODE = { busy: 503, timeout: 504, config: 500, upstream: 502, empty: 502 };
+const STATUS_BY_CODE = { busy: 503, timeout: 504, config: 500, upstream: 502, empty: 502, file: 422 };
 
 async function runToolCall(call, index, stats) {
   if (call.function?.name !== "web_search" || index >= MAX_SEARCHES) return NO_RESULTS;
@@ -58,7 +58,7 @@ function pickSources(sources) {
 const isToolFailure = (err) => err instanceof UpstreamError && err.reason === "tool_use_failed";
 
 // Records token use and call count for the log line. `stats` never holds any text.
-async function trackedCall(stats, failed, send, messages, options) {
+async function trackedCall(stats, failed, send, messages, { canRetry = true, ...options }) {
   stats.model_calls++;
   const stream = createReplyStream(send);
   const reply = await callModel(messages, { ...options, failed, onText: stream.push });
@@ -67,7 +67,7 @@ async function trackedCall(stats, failed, send, messages, options) {
   stats.prompt_tokens += reply.usage?.prompt_tokens || 0;
   stats.completion_tokens += reply.usage?.completion_tokens || 0;
   stats.total_tokens += reply.usage?.total_tokens || 0;
-  return { reply, result: stream.end(reply.finishReason === "length") };
+  return { reply, result: stream.end(reply.finishReason === "length", canRetry) };
 }
 
 async function generateReply(input, stats, send) {
@@ -94,7 +94,7 @@ async function generateReply(input, stats, send) {
         ...messages,
         { role: "assistant", content, tool_calls: toolCalls.map(({ index: _, ...call }) => call) },
         ...toolCalls.map((call, i) => ({ role: "tool", tool_call_id: call.id, content: results[i].text })),
-      ]);
+      ], {});
       result = second.result;
     } else {
       result = first.result;
@@ -108,7 +108,7 @@ async function generateReply(input, stats, send) {
   const plain = searchResults
     ? [...messages, { role: "system", content: `Live search results, for reference only:\n${searchResults}` }]
     : messages;
-  ({ result } = await trackedCall(stats, failed, send, plain, { maxTokens: 2000 }));
+  ({ result } = await trackedCall(stats, failed, send, plain, { maxTokens: 2000, canRetry: false }));
   if (!result.text) throw new UpstreamError("empty", "empty_reply");
   return { ...result, sources };
 }
@@ -180,7 +180,9 @@ export default async function handler(req, res) {
     return finish(200, {});
   } catch (err) {
     const known = err instanceof UpstreamError;
-    const code = known ? err.code : "internal";
+    // Gemini answers 400 to a PDF it cannot open, for example one with a password.
+    const badFile = known && stats.file === "pdf" && ["400", "http_400"].includes(err.reason);
+    const code = badFile ? "file" : known ? err.code : "internal";
     const body = { error: "Ultron could not answer", code };
     return finish(STATUS_BY_CODE[code] || 500, body, known ? err.reason : err.name);
   }

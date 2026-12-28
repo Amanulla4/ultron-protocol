@@ -67,3 +67,9 @@ it("keeps source links, but only real web links", () => {
   data[KEY] = JSON.stringify([{ role: "ultron", text: "CSK.", sources: "x" }]);
   assert.equal(loadChat()[0].sources, undefined);
 });
+
+it("keeps the name of a file but not its content", () => {
+  saveChat([{ role: "user", shown: "samjhao", file: { name: "notes.txt", text: "SECRET" } }]);
+  assert.doesNotMatch(data[KEY], /SECRET/);
+  assert.deepEqual(loadChat()[0].file, { name: "notes.txt" });
+});

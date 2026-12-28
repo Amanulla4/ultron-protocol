@@ -62,8 +62,10 @@ export function createReplyStream(send) {
     },
     // Returns the finished reply. A reply that was cut off before the Roman part counts as
     // empty, so it can be retried, but only while the browser has received nothing.
-    end(cutOff) {
-      if (cutOff && !sent && !parseReply(raw).split) return { text: "", speech: null, memory: null };
+    // Now and then the model also just stops in the middle of its first Hindi sentence, which
+    // counts too when there is still a try left (`canRetry`).
+    end(cutOff, canRetry = false) {
+      if (!sent && !parseReply(raw).split && (cutOff || (canRetry && /[\u0900-\u097F,]$/.test(raw.trim())))) return { text: "", speech: null, memory: null };
       const { text, speech, memory } = update(true);
       return { text, speech, memory };
     },
