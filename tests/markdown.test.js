@@ -32,6 +32,14 @@ it("reads every kind of block", () => {
   ]);
 });
 
+it("reads a table without outer bars", () => {
+  assert.deepEqual(parseBlocks("Dekho:\n**A** | B\n--- | ---\n1 | 2\n\nEk | do"), [
+    { type: "paragraph", text: "Dekho:" },
+    { type: "table", head: ["**A**", "B"], rows: [["1", "2"]] },
+    { type: "paragraph", text: "Ek | do" },
+  ]);
+});
+
 it("copes with any half-written answer", () => {
   const text = "Dekho.\n\n### Plan\n1. **Ek** `a`\n```js\nlet a;\n```\n| a | b |\n|---|---|\n> x\n* y\n#";
   for (let i = 0; i <= text.length; i++) parseBlocks(text.slice(0, i)).forEach((b) => b.text && parseInline(b.text));

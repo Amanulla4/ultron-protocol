@@ -39,6 +39,9 @@ const startsBlock = (line) => [FENCE, HEADING, RULE, ITEM, TABLE_LINE, QUOTE].so
 export function parseBlocks(text) {
   const lines = text.replace(/\r/g, "").split("\n");
   const blocks = [];
+  // The model sometimes leaves out the outer bars, so the line of dashes gives a table away.
+  const startsTable = (n) =>
+    TABLE_LINE.test(lines[n]) || (lines[n].includes("|") && lines[n + 1]?.includes("|") && TABLE_RULE.test(lines[n + 1]));
   let i = 0;
   while (i < lines.length) {
     const line = lines[i];
@@ -59,9 +62,9 @@ export function parseBlocks(text) {
     } else if (RULE.test(line)) {
       blocks.push({ type: "rule" });
       i++;
-    } else if (TABLE_LINE.test(line)) {
+    } else if (startsTable(i)) {
       const rows = [];
-      for (; i < lines.length && TABLE_LINE.test(lines[i]); i++) if (!TABLE_RULE.test(lines[i])) rows.push(cells(lines[i]));
+      for (; i < lines.length && lines[i].includes("|"); i++) if (!TABLE_RULE.test(lines[i])) rows.push(cells(lines[i]));
       if (rows.length) blocks.push({ type: "table", head: rows[0], rows: rows.slice(1) });
     } else if (ITEM.test(line)) {
       const list = { type: "list", items: [] };
@@ -91,7 +94,7 @@ export function parseBlocks(text) {
     } else {
       const paragraph = [];
       do paragraph.push(lines[i++].trim());
-      while (i < lines.length && lines[i].trim() && !startsBlock(lines[i]));
+      while (i < lines.length && lines[i].trim() && !startsBlock(lines[i]) && !startsTable(i));
       blocks.push({ type: "paragraph", text: paragraph.join("\n") });
     }
   }
