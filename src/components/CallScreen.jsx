@@ -24,7 +24,7 @@ const MIC_ERRORS = {
 // A hands-free talk: listen, answer out loud, listen again. `onSay(text, { onStart })` sends
 // the user's words and resolves when Ultron has finished talking, with an error text if he
 // could not answer. `onNudge` does the same without any words, for when the user stays silent:
-// Ultron then speaks first once, and pauses if that does not help. `line` is what he is saying.
+// Ultron then speaks first once, and pauses if that does not help. Without it the call just pauses. `line` is what he is saying.
 export default function CallScreen({ onSay, onNudge, line, onClose }) {
   const [phase, setPhase] = useState("listening");
   const [heard, setHeard] = useState("");
@@ -78,7 +78,7 @@ export default function CallScreen({ onSay, onNudge, line, onClose }) {
           } else if (MIC_ERRORS[failure]) {
             pause(MIC_ERRORS[failure]);
           } else if (++silent >= SILENT_TRIES) {
-            if (nudged) return pause();
+            if (nudged || !onNudgeRef.current) return pause();
             silent = 0;
             nudged = true;
             answer("");

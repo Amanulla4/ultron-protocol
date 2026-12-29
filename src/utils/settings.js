@@ -6,6 +6,7 @@ const KEY = "ultron-settings-v1";
 // The first choice of each is the default. "auto" answers in the language of the message.
 const CHOICES = {
   language: ["auto", ...Object.keys(LANGUAGES)],
+  nudge: [true, false], // whether Ultron speaks first after a silence
 };
 
 // Storage can be blocked or hand-edited, so anything unknown becomes the default.

@@ -20,10 +20,10 @@ shown but not spoken (`src/utils/markdown.js` splits the two). On a call he only
 stopped or asked for again, and the last message can be edited.
 
 When the visitor goes quiet in the chat, Ultron speaks first, at most twice in a row
-(`QUIET_MS` in `src/components/ChatScreen.jsx`).
+(`QUIET_MS` in `src/components/ChatScreen.jsx`). A switch in the settings turns this off.
 
 The settings button (`src/components/SettingsPanel.jsx`, saved in the browser by `src/utils/settings.js`)
-holds the reply language, which applies to every mode and to the mic. The languages are listed in
+holds that switch and the reply language, which applies to every mode and to the mic. The languages are listed in
 `src/utils/languages.js`.
 
 Results can be shared or downloaded as an image card. Chat history is stored only in the

@@ -14,6 +14,7 @@ import { loadChat, saveChat } from "../utils/chatStore";
 import { addToMemory, loadMemory, saveMemory } from "../utils/memoryStore";
 import { preparePhoto } from "../utils/photo";
 import { readFile } from "../utils/readFile";
+import { useSettings } from "../utils/settings";
 import { askUltron } from "../utils/askUltron";
 import { typeWords, wordDelay } from "../utils/typeWords";
 import ErrorNote from "./ErrorNote";
@@ -70,6 +71,7 @@ export default function ChatScreen({ onBack }) {
   const inCallRef = useRef(false);
   const [memory, setMemory] = useState(loadMemory);
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const settings = useSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const memoryRef = useRef(memory);
   const [attachment, setAttachment] = useState(null);
@@ -375,7 +377,7 @@ export default function ChatScreen({ onBack }) {
   }
 
   const busy = loading || error || inCall || listening || input || attachment || memoryOpen || settingsOpen || messages.at(-1)?.typing;
-  const quietMs = busy ? undefined : quietLimit(messages);
+  const quietMs = busy || !settings.nudge ? undefined : quietLimit(messages);
   const nudgeRef = useRef(nudge);
   useEffect(() => {
     nudgeRef.current = nudge;
@@ -489,7 +491,7 @@ export default function ChatScreen({ onBack }) {
       {inCall && (
         <CallScreen
           onSay={(text, options) => sendMessageWithText(text, { aloud: true, ...options })}
-          onNudge={(options) => nudge({ aloud: true, ...options })}
+          onNudge={settings.nudge ? (options) => nudge({ aloud: true, ...options }) : null}
           line={messages.at(-1)?.role === "ultron" ? messages.at(-1).shown : ""}
           onClose={() => toggleCall(false)}
         />
