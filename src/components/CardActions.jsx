@@ -43,7 +43,7 @@ export default function CardActions({ text, answer, kind, title, compact = false
           <Download size={icon} /> {compact ? "Card" : "Card save karo"}
         </button>
         {!compact && (
-          <button onClick={() => speakText(answer)} className={style}>
+          <button onClick={() => speakText(answer, kind)} className={style}>
             <Volume2 size={icon} /> Phir se suno
           </button>
         )}

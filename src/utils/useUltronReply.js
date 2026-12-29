@@ -25,7 +25,7 @@ export function useUltronReply() {
 
   const ask = useCallback(async (payload) => {
     const request = ++requestRef.current;
-    const speech = startSpeech();
+    const speech = startSpeech({ mode: payload.mode });
     typerRef.current?.cancel();
     let finished = null;
     const typer = typeWords({ onShow: setShown, onDone: () => setAnswer(finished), wordMs: wordDelay() });

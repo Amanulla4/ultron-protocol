@@ -28,6 +28,9 @@ holds that switch, a dark or light theme, the text size, and the reply language,
 
 The same panel shares or saves the whole chat as a text file (`src/utils/exportChat.js`).
 
+He uses one voice, made to sound different in each mode: quick and dry in a roast, an announcer in a
+battle, a slow oracle for predictions, a storyteller for origins (`src/utils/ultronVoice.js`).
+
 Results can be shared or downloaded as an image card. Chat history is stored only in the
 visitor's browser, and the delete button in the chat header clears it. So is what Ultron
 remembers about the visitor (name and facts from the chat), which the notebook button shows

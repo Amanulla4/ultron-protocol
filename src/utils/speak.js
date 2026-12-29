@@ -1,7 +1,7 @@
 import { splitDetail, withoutMarks } from "./markdown.js";
 import { getCtx } from "./sounds.js";
 import { VOICE_SAMPLE_RATE, createResampler, createSampleReader } from "./pcm.js";
-import { ULTRON_SPEED, createUltronVoice } from "./ultronVoice.js";
+import { createUltronVoice, voiceOf } from "./ultronVoice.js";
 
 let voicePromise = null;
 // Aborted by the next speech and by stop, so nothing that loads late can start old speech.
@@ -197,9 +197,9 @@ const PIECE = 0.1; // smallest piece worth its own audio node
 
 // Plays pieces of sound back to back. It uses the AudioContext the click sounds already
 // unlocked, because phones block a new <audio> element that starts after a network request.
-function createPlayer(signal, onStart) {
+function createPlayer(signal, onStart, sound) {
   const ctx = getCtx();
-  const voice = createUltronVoice(ctx, getAnalyser(ctx));
+  const voice = createUltronVoice(ctx, sound, getAnalyser(ctx));
   let nextTime = 0;
   let last = Promise.resolve();
   signal.addEventListener("abort", () => {
@@ -224,7 +224,7 @@ function createPlayer(signal, onStart) {
 
   return {
     async playRecording(feed) {
-      const resample = createResampler((VOICE_SAMPLE_RATE * ULTRON_SPEED) / ctx.sampleRate);
+      const resample = createResampler((VOICE_SAMPLE_RATE * sound.speed) / ctx.sampleRate);
       let waiting = [];
       let length = 0;
       const flush = () => {
@@ -249,15 +249,17 @@ function createPlayer(signal, onStart) {
       await unlessStopped(signal, last);
       if (signal.aborted) return;
       playing = false;
-      setTimeout(voice.close, 300); // lets the metallic tail ring out
+      setTimeout(voice.close, voice.tailMs);
     },
   };
 }
 
 // Starts speaking a reply that is still being written. Give each part to `add` as it comes
 // and the finished answer to `end` (or null if there is none). `finished` resolves when he
-// has stopped talking, and `onStart` is called when he begins. The browser's own voice takes over if the server voice never starts.
-export function startSpeech({ onStart } = {}) {
+// has stopped talking, and `onStart` is called when he begins. `mode` picks
+// the sound. The browser's own voice takes over if the server voice never starts.
+export function startSpeech({ onStart, mode } = {}) {
+  const sound = voiceOf(mode);
   stopSpeaking();
   const { signal } = current;
   const parts = createFeed();
@@ -271,7 +273,7 @@ export function startSpeech({ onStart } = {}) {
     try {
       for await (const recording of parts.read(signal)) {
         if (!recording) break; // this part has no server voice
-        player ??= createPlayer(signal, onStart);
+        player ??= createPlayer(signal, onStart, sound);
         await player.playRecording(recording);
       }
     } catch {
@@ -281,7 +283,7 @@ export function startSpeech({ onStart } = {}) {
     await player?.finish();
     if (started || signal.aborted) return;
     await unlessStopped(signal, ended);
-    if (!signal.aborted && answer) await speakInBrowser(answer, signal, onStart);
+    if (!signal.aborted && answer) await speakInBrowser(answer, signal, onStart, sound);
   }
 
   return {
@@ -301,15 +303,15 @@ export function startSpeech({ onStart } = {}) {
 }
 
 // Says a finished answer from askUltron.
-export function speakText(answer) {
-  const speech = startSpeech();
+export function speakText(answer, mode) {
+  const speech = startSpeech({ mode });
   answer.parts?.forEach(speech.add);
   speech.end(answer);
   return speech.finished;
 }
 
 // `speech` is the reply in Devanagari, which only a Hindi voice can read.
-async function speakInBrowser({ text: written, speech }, signal, onStart) {
+async function speakInBrowser({ text: written, speech }, signal, onStart, sound) {
   const text = withoutMarks(splitDetail(written).talk);
   if (!("speechSynthesis" in window) || !text) return;
 
@@ -325,9 +327,8 @@ async function speakInBrowser({ text: written, speech }, signal, onStart) {
     const utterance = new SpeechSynthesisUtterance(part);
     if (voice) utterance.voice = voice;
     utterance.lang = voice?.lang || other || "en-IN";
-    // Deeper than normal speech, but not so low that the words blur.
-    utterance.pitch = 0.7;
-    utterance.rate = 0.95;
+    utterance.pitch = sound.pitch;
+    utterance.rate = sound.rate;
     window.speechSynthesis.speak(utterance);
     return new Promise((resolve) => (utterance.onend = utterance.onerror = resolve));
   });
