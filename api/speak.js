@@ -1,6 +1,6 @@
 import dotenv from "dotenv";
 import { UpstreamError, fishSpeech } from "./_lib/upstream.js";
-import { isValidVoiceToken } from "./_lib/voiceToken.js";
+import { readVoiceToken } from "./_lib/voiceToken.js";
 import { checkRateLimit, clientIp } from "./_lib/rateLimit.js";
 
 // One reply takes up to about 5 requests, so this allows more than the chat endpoint.
@@ -42,12 +42,13 @@ export default async function handler(req, res) {
   } catch {
     return fail(400, "bad_request");
   }
-  if (!isValidVoiceToken(speech, token)) return fail(403, "bad_token");
+  const mode = readVoiceToken(speech, token);
+  if (!mode) return fail(403, "bad_token");
 
   let bytes = 0;
   let firstByte = null;
   try {
-    for await (const audio of fishSpeech(speech)) {
+    for await (const audio of fishSpeech(speech, mode)) {
       if (!audio.length) continue;
       if (firstByte === null) {
         firstByte = Date.now() - startedAt;
@@ -59,7 +60,7 @@ export default async function handler(req, res) {
       res.write(audio);
     }
     if (firstByte === null) throw new UpstreamError("empty", "no_audio");
-    log(200, { characters: speech.length, first_byte_ms: firstByte, bytes });
+    log(200, { mode, characters: speech.length, first_byte_ms: firstByte, bytes });
     return res.end();
   } catch (err) {
     const known = err instanceof UpstreamError;

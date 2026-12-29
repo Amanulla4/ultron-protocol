@@ -29,7 +29,7 @@ holds that switch, a dark or light theme, the text size, and the reply language,
 
 The same panel shares or saves the whole chat as a text file (`src/utils/exportChat.js`).
 
-He uses one voice, made to sound different in each mode: quick and dry in a roast, an announcer in a
+Each mode has its own speaker (`VOICES` in `api/_lib/upstream.js`) and sound: quick and dry in a roast, an announcer in a
 battle, a newsreader in the briefing, a slow oracle for predictions, a storyteller for origins (`src/utils/ultronVoice.js`).
 
 The briefing is made when asked for (`api/_lib/briefing.js`): one Tavily news search, one more if the

@@ -4,7 +4,6 @@ import { UpstreamError, callModel, tavilySearch } from "./_lib/upstream.js";
 import { buildMessages, isWrittenOnce } from "./_lib/prompts.js";
 import { createReplyStream } from "./_lib/replyStream.js";
 import { gatherBriefing } from "./_lib/briefing.js";
-import { DAY_MS } from "./_lib/voiceToken.js";
 import { checkRateLimit, clientIp } from "./_lib/rateLimit.js";
 
 dotenv.config({ path: ".env.local", quiet: true });
@@ -81,7 +80,7 @@ async function generateReply(input, stats, send) {
     sources = [...pickSources(found.sources), ...(found.weatherSource ? [found.weatherSource] : [])];
   }
   const messages = buildMessages(input);
-  const speechOptions = { once: isWrittenOnce(input), voiceMs: input.mode === "briefing" ? DAY_MS : undefined };
+  const speechOptions = { once: isWrittenOnce(input), mode: input.mode };
   const failed = new Map();
   let searchResults = "";
   let result = { text: "" };

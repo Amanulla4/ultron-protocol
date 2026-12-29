@@ -23,8 +23,8 @@ function takePart(pending, size, last) {
 // Turns the model's raw output into events while it is still being written:
 //   { say, token }  the next part of the spoken version, ready for /api/speak
 //   { text }        everything to show so far, with Markdown in the written part
-// `once` is passed on to parseReply. `voiceMs` is how long the parts can be spoken.
-export function createReplyStream(send, { once = false, voiceMs } = {}) {
+// `once` is passed on to parseReply. `mode` decides who speaks the parts.
+export function createReplyStream(send, { once = false, mode } = {}) {
   let raw = "";
   let spoken = 0;
   let parts = 0;
@@ -47,7 +47,7 @@ export function createReplyStream(send, { once = false, voiceMs } = {}) {
       spoken += length;
       if (!say) continue;
       parts++;
-      emit({ say, token: createVoiceToken(say, Date.now(), voiceMs) });
+      emit({ say, token: createVoiceToken(say, mode) });
     }
     if (reply.text !== shown) {
       shown = reply.text;

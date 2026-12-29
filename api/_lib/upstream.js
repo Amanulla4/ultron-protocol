@@ -15,8 +15,16 @@ const VOICE_MODEL = "s2.1-pro-free";
 // The same rate is set in src/utils/pcm.js.
 const VOICE_SAMPLE_RATE = 32_000;
 
-// "Kabir 2": deep, dry Indian male voice, marked Licensed on fish.audio.
-const DEFAULT_VOICE = "415d226c2e25440fbd46918a0db4e96c";
+// Who speaks in which mode. All were made from a description (`"source": "voice_design"` in
+// https://api.fish.audio/model/<id>), so none is a copy of a real person. Keep it that way.
+const VOICES = {
+  chat: "415d226c2e25440fbd46918a0db4e96c", // "Kabir 2": deep, dry, unhurried
+  roast: "f62f9a93674e4f1bb29ff246bb69270e", // "Laksh dev.": young, punchy, playful
+  battle: "8e9b6158696349248c7c3d6e051bcc8d", // "Ajit": fast, dramatic narrator
+  briefing: "b080019dc38545f39def724726386d30", // "Vihaan": clear and confident
+  predict: "dff65acc18f64339996dfc30144bf176", // "Kry": slow, deep, like an old epic
+  origin: "28dcd01c14684153842b6d0b4713af80", // "Sanjay": warm man in his sixties
+};
 
 const GROQ = { url: "https://api.groq.com/openai/v1/chat/completions", key: "GROQ_API_KEY", timeoutMs: GROQ_TIMEOUT_MS };
 const GEMINI = {
@@ -288,22 +296,24 @@ export async function cityWeather(city) {
 }
 
 // Yields the spoken text as raw samples, as fast as Fish Audio makes them.
-export async function* fishSpeech(text) {
+export async function* fishSpeech(text, mode) {
+  const usual = process.env.FISH_VOICE_ID || VOICES.chat;
+  const voices = mode === "chat" ? [usual] : [VOICES[mode] || usual, usual];
+  const signal = AbortSignal.timeout(FISH_TIMEOUT_MS);
   try {
-    const res = await request("https://api.fish.audio/v1/tts", {
-      headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: VOICE_MODEL },
-      body: {
-        text,
-        reference_id: process.env.FISH_VOICE_ID || DEFAULT_VOICE,
-        format: "pcm",
-        sample_rate: VOICE_SAMPLE_RATE,
-        latency: "balanced",
-      },
-      signal: AbortSignal.timeout(FISH_TIMEOUT_MS),
-    });
+    let res = await askFish(text, voices[0], signal);
+    // The people who made these voices can delete them. Then the usual one takes over.
+    if ([400, 404].includes(res.status) && voices[1]) res = await askFish(text, voices[1], signal);
     if (!res.ok) throw new UpstreamError(res.status === 429 ? "busy" : "upstream", `http_${res.status}`);
     yield* res.body;
   } catch (err) {
     throw err instanceof UpstreamError ? err : networkError(err);
   }
 }
+
+const askFish = (text, voice, signal) =>
+  request("https://api.fish.audio/v1/tts", {
+    headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: VOICE_MODEL },
+    body: { text, reference_id: voice, format: "pcm", sample_rate: VOICE_SAMPLE_RATE, latency: "balanced" },
+    signal,
+  });

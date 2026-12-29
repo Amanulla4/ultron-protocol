@@ -1,5 +1,5 @@
-// How he sounds in each mode. The voice service gives one voice at one speed, so the
-// difference is made here. `speed` below 1 is slower and deeper. `bass` and `treble` are in dB.
+// The room and the machine around his voice in each mode. The speakers themselves are chosen in
+// api/_lib/upstream.js. `speed` below 1 is slower and deeper. `bass` and `treble` are in dB.
 // `metal` is how much of the machine is heard. `echo` is the room: seconds between two echoes,
 // how much of each one comes back, and how loud they are. `pitch` and `rate` are for the
 // browser's own voice, which has no effects.
@@ -7,15 +7,15 @@ const MODES = {
   // Relaxed, close to the phone, a little over one semitone deeper than the service makes it.
   chat: { speed: 0.93, bass: 5, treble: 0, metal: 1, pitch: 0.7, rate: 0.95 },
   // Quick and dry, right in your ear.
-  roast: { speed: 1, bass: 1, treble: 4, metal: 0.4, pitch: 0.9, rate: 1.1 },
+  roast: { speed: 0.95, bass: 4, treble: 2, metal: 0.6, pitch: 0.9, rate: 1.1 },
   // An announcer in a hall, with more of the machine.
-  battle: { speed: 0.96, bass: 5, treble: 3, metal: 2.5, echo: [0.17, 0.3, 0.17], pitch: 0.8, rate: 1.05 },
+  battle: { speed: 0.93, bass: 5, treble: 2, metal: 2, echo: [0.17, 0.3, 0.17], pitch: 0.8, rate: 1.05 },
   // A newsreader: clear, awake, no room around him.
-  briefing: { speed: 0.97, bass: 3, treble: 2, metal: 0.6, pitch: 0.8, rate: 1 },
+  briefing: { speed: 0.94, bass: 4, treble: 1, metal: 0.6, pitch: 0.8, rate: 1 },
   // An oracle: slowest, deepest, in a large empty room.
-  predict: { speed: 0.85, bass: 7, treble: -3, metal: 1.5, echo: [0.31, 0.4, 0.15], pitch: 0.4, rate: 0.8 },
+  predict: { speed: 0.88, bass: 6, treble: -2, metal: 1.5, echo: [0.31, 0.4, 0.15], pitch: 0.4, rate: 0.8 },
   // Someone telling an old story by the fire.
-  origin: { speed: 0.89, bass: 6, treble: -6, metal: 0, echo: [0.06, 0.3, 0.2], pitch: 0.55, rate: 0.88 },
+  origin: { speed: 0.93, bass: 5, treble: -4, metal: 0.3, echo: [0.06, 0.3, 0.2], pitch: 0.55, rate: 0.88 },
 };
 
 export const voiceOf = (mode) => MODES[mode] || MODES.chat;
