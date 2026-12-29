@@ -206,9 +206,13 @@ async function requestModel({ provider, params, extraTokens }, messages, { tools
   }
 }
 
+// News sites end the address of an article in its headline or a long number.
+const isArticle = (url) => /[^/]{20,}\/?$/.test(url.replace(/^https?:\/\/[^/]+/, "").replace(/[?#].*$/, ""));
+
 // Resolves with the results as `text` for the model and the pages they came from as `sources`.
-// `chars` cuts each result short; anything else in the options goes to Tavily.
-export async function tavilySearch(query, { chars, ...options } = {}) {
+// `chars` cuts each result short, and `articles` drops home and topic pages, which only list
+// headlines, unless nothing else was found. Anything else in the options goes to Tavily.
+export async function tavilySearch(query, { chars, articles, ...options } = {}) {
   if (!process.env.TAVILY_API_KEY) throw new UpstreamError("config", "missing_tavily_key");
 
   let res;
@@ -224,7 +228,9 @@ export async function tavilySearch(query, { chars, ...options } = {}) {
   }
   if (!res.ok || !data) throw new UpstreamError("upstream", `http_${res.status}`);
 
-  const results = data.results || [];
+  const all = data.results || [];
+  const own = articles ? all.filter((r) => isArticle(r.url)) : all;
+  const results = own.length ? own : all;
   return {
     text: results.map((r) => `${r.title}${r.published_date ? ` (${r.published_date})` : ""}: ${chars ? String(r.content).slice(0, chars) : r.content}`).join("\n\n") || "No results found.",
     sources: results.map(({ title, url, score }) => ({ title, url, score })),

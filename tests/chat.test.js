@@ -654,6 +654,14 @@ describe("daily briefing", () => {
     assert.equal(JSON.parse(logs[0]).weather_error, "http_503");
   });
 
+  it("reads articles rather than pages that only list headlines", async () => {
+    const results = ["https://a.example/", "https://a.example/tag/cricket", "https://a.example/news/india-wins-the-test-by-4-wickets?x=1"].map((url, i) => ({ title: `T${i}`, content: "c", url }));
+    mockFetch({ groq: [answer("ok")], tavily: [{ status: 200, body: { results } }] });
+    const { body } = await send({ mode: "briefing" });
+    assert.deepEqual(body.sources.map((s) => s.title), ["T2"]);
+    assert.doesNotMatch(material(), /T0|T1/);
+  });
+
   it("needs neither a city nor a topic", async () => {
     mockFetch({ groq: [answer("Uth gaye?")], tavily: [searchHit] });
     assert.equal((await send({ mode: "briefing" })).statusCode, 200);
