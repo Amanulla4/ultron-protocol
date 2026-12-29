@@ -12,6 +12,7 @@ const KINDS = {
   chat: { label: "Ultron ne kaha", path: "/chat" },
   roast: { label: "Ultron ka roast", path: "/roast" },
   battle: { label: "Ultron ki roast battle", path: "/battle" },
+  briefing: { label: "Ultron ki aaj ki briefing", path: "/briefing" },
   predict: { label: "Ultron ki bhavishyavaani", path: "/predict" },
   origin: { label: "Mera villain origin", path: "/origin" },
 };

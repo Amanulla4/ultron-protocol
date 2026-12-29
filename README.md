@@ -9,6 +9,7 @@ Live: https://ultron-protocol.vercel.app
 | Chat | `/chat` | Conversation with live web search, photos, voice input and output, and a hands-free call |
 | Roast Me | `/roast` | A short roast from your name and an optional fact |
 | Roast Battle | `/battle` | Roasts two friends from a name or photo each, and names the loser |
+| Daily Briefing | `/briefing` | Today's weather, three news stories and what he remembers about your day |
 | Ultron Predicts | `/predict` | A dramatic prediction about your goal |
 | Villain Origin | `/origin` | An origin story from four answers |
 
@@ -29,7 +30,11 @@ holds that switch, a dark or light theme, the text size, and the reply language,
 The same panel shares or saves the whole chat as a text file (`src/utils/exportChat.js`).
 
 He uses one voice, made to sound different in each mode: quick and dry in a roast, an announcer in a
-battle, a slow oracle for predictions, a storyteller for origins (`src/utils/ultronVoice.js`).
+battle, a newsreader in the briefing, a slow oracle for predictions, a storyteller for origins (`src/utils/ultronVoice.js`).
+
+The briefing is made when asked for (`api/_lib/briefing.js`): one Tavily news search, one more if the
+visitor gave a topic, and the weather from [Open-Meteo](https://open-meteo.com), which needs no key but
+is free only for non-commercial sites. The browser keeps it for the day.
 
 Results can be shared or downloaded as an image card. Chat history is stored only in the
 visitor's browser, and the delete button in the chat header clears it. So is what Ultron
@@ -94,6 +99,7 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 | `chat` with `nudge: true` | `history` and `memory` only. Ultron speaks first |
 | `roast` | `name` (60), `fact` (300, optional) |
 | `battle` | `players`: a list of two `{ name, fact, image }`, each with a `name` or an `image` |
+| `briefing` | `city` (60, optional), `topic` (100, optional), `memory` |
 | `predict`, `origin` | `message` (1000) |
 
 Every mode also takes `language`, one of the ids in `src/utils/languages.js`. Without it, or with

@@ -6,6 +6,7 @@ const TITLES = {
   "/chat": "Chat | Ultron Protocol",
   "/roast": "Roast Me | Ultron Protocol",
   "/battle": "Roast Battle | Ultron Protocol",
+  "/briefing": "Aaj ki briefing | Ultron Protocol",
   "/predict": "Ultron Predicts | Ultron Protocol",
   "/origin": "Villain Origin | Ultron Protocol",
 };

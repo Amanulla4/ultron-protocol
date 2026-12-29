@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 const VALID_MS = 30 * 60_000;
+export const DAY_MS = 24 * 3_600_000; // for a briefing, which can be heard again all day
 const MAX_CHARS = 800;
 
 function sign(speech, expires) {
@@ -9,9 +10,9 @@ function sign(speech, expires) {
 
 // /api/speak uses up our voice quota, so it only accepts text that carries a token from
 // /api/chat. Without this anyone could use the endpoint as a free voice service.
-export function createVoiceToken(speech, now = Date.now()) {
+export function createVoiceToken(speech, now = Date.now(), validMs = VALID_MS) {
   if (!process.env.FISH_API_KEY || !speech || speech.length > MAX_CHARS) return null;
-  const expires = now + VALID_MS;
+  const expires = now + validMs;
   return `${expires}.${sign(speech, expires)}`;
 }
 

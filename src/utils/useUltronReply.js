@@ -4,10 +4,11 @@ import { startSpeech, stopSpeaking } from "./speak";
 import { playGlitchBurst } from "./sounds";
 import { typeWords, wordDelay } from "./typeWords";
 
-// One-shot request used by the Roast, Predict and Origin screens.
-export function useUltronReply() {
-  const [shown, setShown] = useState(null); // the words on screen so far
-  const [answer, setAnswer] = useState(null); // the whole answer, once it is all on screen
+// One-shot request used by every screen but the chat. `saved` is an earlier answer to
+// start with.
+export function useUltronReply(saved = null) {
+  const [shown, setShown] = useState(saved?.text ?? null); // the words on screen so far
+  const [answer, setAnswer] = useState(saved); // the whole answer, once it is all on screen
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
   // Bumped on every new request, reset and unmount, so late answers are ignored.
@@ -23,6 +24,7 @@ export function useUltronReply() {
     []
   );
 
+  // Resolves with the answer, or with nothing if it failed or came too late.
   const ask = useCallback(async (payload) => {
     const request = ++requestRef.current;
     const speech = startSpeech({ mode: payload.mode });
@@ -41,6 +43,7 @@ export function useUltronReply() {
       typer.end(next.text);
       playGlitchBurst();
       speech.end(next);
+      return next;
     } catch (err) {
       speech.end(null);
       if (request !== requestRef.current) return;

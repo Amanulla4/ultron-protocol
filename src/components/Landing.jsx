@@ -5,7 +5,7 @@ import { install, useInstall } from "../utils/install";
 import SettingsPanel from "./SettingsPanel";
 import { PRIMARY } from "./styles";
 
-export default function Landing({ onEnterChat, onEnterRoast, onEnterBattle, onEnterPredict, onEnterOrigin }) {
+export default function Landing({ onEnterChat, onEnterRoast, onEnterBattle, onEnterBriefing, onEnterPredict, onEnterOrigin }) {
   const installWay = useInstall();
   const [showSteps, setShowSteps] = useState(false);
 
@@ -21,6 +21,7 @@ export default function Landing({ onEnterChat, onEnterRoast, onEnterBattle, onEn
   };
 
   const modes = [
+    ["Aaj", "Mausam, khabrein aur tumhara din", onEnterBriefing],
     ["Roast", "Naam batao, baaki main dekh lunga", onEnterRoast],
     ["Battle", "Tum ya tumhara dost, bachega ek", onEnterBattle],
     ["Future", "Tumhara goal, mera faisla", onEnterPredict],

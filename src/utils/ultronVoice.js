@@ -10,6 +10,8 @@ const MODES = {
   roast: { speed: 1, bass: 1, treble: 4, metal: 0.4, pitch: 0.9, rate: 1.1 },
   // An announcer in a hall, with more of the machine.
   battle: { speed: 0.96, bass: 5, treble: 3, metal: 2.5, echo: [0.17, 0.3, 0.17], pitch: 0.8, rate: 1.05 },
+  // A newsreader: clear, awake, no room around him.
+  briefing: { speed: 0.97, bass: 3, treble: 2, metal: 0.6, pitch: 0.8, rate: 1 },
   // An oracle: slowest, deepest, in a large empty room.
   predict: { speed: 0.85, bass: 7, treble: -3, metal: 1.5, echo: [0.31, 0.4, 0.15], pitch: 0.4, rate: 0.8 },
   // Someone telling an old story by the fire.

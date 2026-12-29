@@ -3,6 +3,7 @@ const GEMINI_TIMEOUT_MS = 8_000;
 const PDF_TIMEOUT_MS = 25_000; // it reads the whole file before the first word
 const STREAM_TIMEOUT_MS = 25_000; // for the rest of a reply once its first words are here
 const TAVILY_TIMEOUT_MS = 8_000;
+const WEATHER_TIMEOUT_MS = 4_000;
 const FISH_TIMEOUT_MS = 20_000;
 
 // The newer `s3-pro-free` made people wait 8 to 13 seconds for the first sound; this one
@@ -206,14 +207,15 @@ async function requestModel({ provider, params, extraTokens }, messages, { tools
 }
 
 // Resolves with the results as `text` for the model and the pages they came from as `sources`.
-export async function tavilySearch(query) {
+// `chars` cuts each result short; anything else in the options goes to Tavily.
+export async function tavilySearch(query, { chars, ...options } = {}) {
   if (!process.env.TAVILY_API_KEY) throw new UpstreamError("config", "missing_tavily_key");
 
   let res;
   let data;
   try {
     res = await request("https://api.tavily.com/search", {
-      body: { api_key: process.env.TAVILY_API_KEY, query, max_results: 4 },
+      body: { api_key: process.env.TAVILY_API_KEY, query, max_results: 4, ...options },
       signal: AbortSignal.timeout(TAVILY_TIMEOUT_MS),
     });
     data = await readJson(res);
@@ -224,9 +226,59 @@ export async function tavilySearch(query) {
 
   const results = data.results || [];
   return {
-    text: results.map((r) => `${r.title}: ${r.content}`).join("\n\n") || "No results found.",
+    text: results.map((r) => `${r.title}${r.published_date ? ` (${r.published_date})` : ""}: ${chars ? String(r.content).slice(0, chars) : r.content}`).join("\n\n") || "No results found.",
     sources: results.map(({ title, url, score }) => ({ title, url, score })),
   };
+}
+
+// The weather codes of the WMO, as far as Open-Meteo uses them: the first line at or above the code.
+const WEATHER = [
+  [1, "clear"],
+  [2, "partly cloudy"],
+  [3, "overcast"],
+  [48, "fog"],
+  [57, "drizzle"],
+  [67, "rain"],
+  [77, "snow"],
+  [82, "rain showers"],
+  [86, "snow showers"],
+  [99, "thunderstorm"],
+];
+const sky = (code) => WEATHER.find(([max]) => code <= max)?.[1] || "unknown";
+
+async function getJson(url, params, signal) {
+  const res = await fetch(`${url}?${new URLSearchParams(params)}`, { signal });
+  if (!res.ok) throw new UpstreamError("upstream", `http_${res.status}`);
+  return res.json();
+}
+
+// Today's weather from Open-Meteo, which is free without a key for non-commercial sites as long
+// as it is named as the source.
+export async function cityWeather(city) {
+  const signal = AbortSignal.timeout(WEATHER_TIMEOUT_MS);
+  try {
+    const { results } = await getJson("https://geocoding-api.open-meteo.com/v1/search", { name: city, count: 1, language: "en" }, signal);
+    const place = results?.[0];
+    if (!place) return { text: "No city with this name was found." };
+    const { current, daily } = await getJson(
+      "https://api.open-meteo.com/v1/forecast",
+      {
+        latitude: place.latitude,
+        longitude: place.longitude,
+        current: "temperature_2m,weather_code",
+        daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+        timezone: "auto",
+        forecast_days: 1,
+      },
+      signal,
+    );
+    return {
+      text: `${[place.name, place.admin1, place.country].filter(Boolean).join(", ")}. Now ${Math.round(current.temperature_2m)}°C, ${sky(current.weather_code)}. Today ${Math.round(daily.temperature_2m_min[0])} to ${Math.round(daily.temperature_2m_max[0])}°C, ${sky(daily.weather_code[0])}, chance of rain ${daily.precipitation_probability_max[0] ?? "unknown"}%.`,
+      source: { title: "Mausam: Open-Meteo", url: "https://open-meteo.com/" },
+    };
+  } catch (err) {
+    throw err instanceof UpstreamError ? err : networkError(err);
+  }
 }
 
 // Yields the spoken text as raw samples, as fast as Fish Audio makes them.

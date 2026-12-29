@@ -3,6 +3,8 @@ import { BadRequest, validateBody } from "./_lib/validate.js";
 import { UpstreamError, callModel, tavilySearch } from "./_lib/upstream.js";
 import { buildMessages, isWrittenOnce } from "./_lib/prompts.js";
 import { createReplyStream } from "./_lib/replyStream.js";
+import { gatherBriefing } from "./_lib/briefing.js";
+import { DAY_MS } from "./_lib/voiceToken.js";
 import { checkRateLimit, clientIp } from "./_lib/rateLimit.js";
 
 dotenv.config({ path: ".env.local", quiet: true });
@@ -58,9 +60,9 @@ function pickSources(sources) {
 const isToolFailure = (err) => err instanceof UpstreamError && err.reason === "tool_use_failed";
 
 // Records token use and call count for the log line. `stats` never holds any text.
-async function trackedCall(stats, failed, send, messages, { canRetry = true, once, ...options }) {
+async function trackedCall(stats, failed, send, messages, { canRetry = true, speechOptions, ...options }) {
   stats.model_calls++;
-  const stream = createReplyStream(send, once);
+  const stream = createReplyStream(send, speechOptions);
   const reply = await callModel(messages, { ...options, failed, onText: stream.push });
   if (failed.size) stats.fallback_reason = [...failed.values()].join(",");
   stats.model = reply.model;
@@ -71,15 +73,21 @@ async function trackedCall(stats, failed, send, messages, { canRetry = true, onc
 }
 
 async function generateReply(input, stats, send) {
+  let sources;
+  if (input.mode === "briefing") {
+    send({ status: "search" });
+    const found = await gatherBriefing(input, stats);
+    input = { ...input, material: found.text };
+    sources = [...pickSources(found.sources), ...(found.weatherSource ? [found.weatherSource] : [])];
+  }
   const messages = buildMessages(input);
-  const once = isWrittenOnce(input);
+  const speechOptions = { once: isWrittenOnce(input), voiceMs: input.mode === "briefing" ? DAY_MS : undefined };
   const failed = new Map();
   let searchResults = "";
-  let sources;
   let result = { text: "" };
 
   try {
-    const first = await trackedCall(stats, failed, send, messages, { once, tools: input.mode === "chat" && !input.nudge ? tools : undefined });
+    const first = await trackedCall(stats, failed, send, messages, { speechOptions, tools: input.mode === "chat" && !input.nudge ? tools : undefined });
     const { content, toolCalls } = first.reply;
 
     if (toolCalls.length) {
@@ -95,7 +103,7 @@ async function generateReply(input, stats, send) {
         ...messages,
         { role: "assistant", content, tool_calls: toolCalls.map(({ index: _, ...call }) => call) },
         ...toolCalls.map((call, i) => ({ role: "tool", tool_call_id: call.id, content: results[i].text })),
-      ], { once });
+      ], { speechOptions });
       result = second.result;
     } else {
       result = first.result;
@@ -109,7 +117,7 @@ async function generateReply(input, stats, send) {
   const plain = searchResults
     ? [...messages, { role: "system", content: `Live search results, for reference only:\n${searchResults}` }]
     : messages;
-  ({ result } = await trackedCall(stats, failed, send, plain, { once, maxTokens: 2000, canRetry: false }));
+  ({ result } = await trackedCall(stats, failed, send, plain, { speechOptions, maxTokens: 2000, canRetry: false }));
   if (!result.text) throw new UpstreamError("empty", "empty_reply");
   return { ...result, sources };
 }

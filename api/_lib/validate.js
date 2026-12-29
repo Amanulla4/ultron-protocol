@@ -1,12 +1,14 @@
 import { LANGUAGES } from "../../src/utils/languages.js";
 
-export const MODES = ["chat", "roast", "predict", "origin", "battle"];
+export const MODES = ["chat", "roast", "predict", "origin", "battle", "briefing"];
 
 export const LIMITS = {
   message: 1000,
   chatMessage: 4000, // room for pasted code or text
   name: 60,
   fact: 300,
+  city: 60,
+  topic: 100,
   historyItems: 20,
   historyContent: 6000,
   image: 2_000_000, // characters of base64, far above what the app sends
@@ -132,6 +134,15 @@ function cleanFields(body) {
   }
 
   if (body.mode === "battle") return { mode: body.mode, players: cleanPlayers(body.players) };
+
+  if (body.mode === "briefing") {
+    return {
+      mode: body.mode,
+      city: text(body.city, "city", { max: LIMITS.city, required: false }),
+      topic: text(body.topic, "topic", { max: LIMITS.topic, required: false }),
+      memory: cleanMemory(body.memory),
+    };
+  }
 
   // With `nudge` there is no message: the user has gone quiet and Ultron speaks first.
   const nudge = body.mode === "chat" && body.nudge === true;

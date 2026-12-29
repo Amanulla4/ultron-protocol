@@ -610,3 +610,54 @@ describe("a fixed language", () => {
     }
   });
 });
+
+describe("daily briefing", () => {
+  const place = { name: "Pune", admin1: "Maharashtra", country: "India", latitude: 18.5, longitude: 73.8 };
+  const forecast = {
+    current: { temperature_2m: 21.4, weather_code: 0 },
+    daily: { weather_code: [61], temperature_2m_max: [30.6], temperature_2m_min: [14.2], precipitation_probability_max: [70] },
+  };
+  let weather;
+
+  beforeEach(() => {
+    weather = { geo: { results: [place] }, forecast };
+    const mocked = globalThis.fetch;
+    globalThis.fetch = async (url, options) => {
+      if (!url.includes("open-meteo.com")) return mocked(url, options);
+      calls.push({ url });
+      const body = url.includes("geocoding") ? weather.geo : weather.forecast;
+      return { ok: Boolean(body), status: body ? 200 : 503, json: async () => body };
+    };
+  });
+  const material = () => groqCalls()[0].body.messages.at(-2).content;
+
+  it("puts weather, news, the topic and the memory in front of the model", async () => {
+    mockFetch({ groq: [answer("Uth gaye?")], tavily: [searchHit, { status: 200, body: { results: [{ title: "Chess", content: "Gukesh won", url: "https://c.example" }] } }] });
+    const memory = { name: "Aman", facts: ["29 December ko interview hai"] };
+    const { events, body } = await send({ mode: "briefing", city: "Pune", topic: "chess", memory });
+    assert.deepEqual(events[0], { status: "search" });
+    assert.match(material(), /Pune, Maharashtra, India\. Now 21°C, clear\. Today 14 to 31°C, rain, chance of rain 70%/);
+    assert.match(material(), /CSK won[^]*Gukesh won/);
+    assert.match(groqCalls()[0].body.messages.at(-1).content, /29 December ko interview hai/);
+    assert.deepEqual(body.sources.map((s) => s.url), ["https://ipl.example/1", "https://c.example", "https://open-meteo.com/"]);
+    assert.equal(groqCalls()[0].body.tools, undefined);
+    assert.doesNotMatch(logs[0], /Pune|chess/);
+  });
+
+  it("goes on without what could not be looked up", async () => {
+    weather.geo = null;
+    mockFetch({ groq: [answer("Uth gaye?")], tavily: [timeout()] });
+    const { body } = await send({ mode: "briefing", city: "Pune" });
+    assert.equal(body.text, "Uth gaye?");
+    assert.deepEqual(body.sources, []);
+    assert.equal(material().match(/Could not be looked up/g).length, 2);
+    assert.equal(JSON.parse(logs[0]).weather_error, "http_503");
+  });
+
+  it("needs neither a city nor a topic", async () => {
+    mockFetch({ groq: [answer("Uth gaye?")], tavily: [searchHit] });
+    assert.equal((await send({ mode: "briefing" })).statusCode, 200);
+    assert.doesNotMatch(material(), /WEATHER|TOPIC/);
+    assert.equal((await send({ mode: "briefing", city: "x".repeat(61) })).statusCode, 400);
+  });
+});

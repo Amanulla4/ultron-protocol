@@ -16,6 +16,7 @@
   ],
   "shortcuts": [
     { "name": "Baat shuru karo", "url": "/chat", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Aaj ki briefing", "url": "/briefing", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Roast karo", "url": "/roast", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
   ]
 }
