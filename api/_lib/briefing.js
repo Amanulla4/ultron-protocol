@@ -37,8 +37,10 @@ export async function gatherBriefing({ city, topic }, stats) {
     ]
       .filter(Boolean)
       .join("\n\n"),
-    // Both kinds are shown, whichever scored higher.
-    sources: [...(headlines?.sources || []).slice(0, special?.sources.length ? 3 : 4), ...(special?.sources || []).slice(0, 1)],
+    // Without their scores, so these stay in this order.
+    sources: [...(headlines?.sources || []).slice(0, special?.sources.length ? 3 : 4), ...(special?.sources || []).slice(0, 1)].map(
+      ({ title, url }) => ({ title, url }),
+    ),
     weatherSource: weather?.source,
   };
 }
