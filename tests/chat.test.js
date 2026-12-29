@@ -590,6 +590,11 @@ describe("a fixed language", () => {
     await send({ mode: "chat", message: "What should I do now?", language: "auto" });
     assert.match(last(0), /They chose Tamil/);
     assert.match(last(1), /They chose Tamil/);
+    const [chat, , hinglish] = groqCalls().map((c) => c.body.messages);
+    assert.match(chat.at(-2).content, /^What should I do now\?\n\n\[App setting: answer in Tamil only/);
+    assert.doesNotMatch(chat[0].content, /ROMAN/);
+    assert.equal(hinglish.at(-2).content, "What should I do now?");
+    assert.match(hinglish[0].content, /\[\[ROMAN\]\]/);
     assert.match(last(2), /They chose Hinglish/);
     assert.match(last(3), /latest message is in English/);
   });
