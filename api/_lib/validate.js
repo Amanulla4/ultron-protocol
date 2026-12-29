@@ -1,3 +1,5 @@
+import { LANGUAGES } from "../../src/utils/languages.js";
+
 export const MODES = ["chat", "roast", "predict", "origin", "battle"];
 
 export const LIMITS = {
@@ -101,8 +103,21 @@ function cleanPlayers(players) {
   });
 }
 
+// Undefined when the reply should follow the language of the message.
+function cleanLanguage(value) {
+  if (value === undefined || value === null || value === "auto") return undefined;
+  if (typeof value !== "string" || !Object.hasOwn(LANGUAGES, value)) throw new BadRequest("unknown language");
+  return value;
+}
+
 // Returns only the fields the given mode uses. Throws BadRequest on anything invalid.
 export function validateBody(body) {
+  const clean = cleanFields(body);
+  const language = cleanLanguage(body.language);
+  return language ? { ...clean, language } : clean;
+}
+
+function cleanFields(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     throw new BadRequest("request body must be a JSON object");
   }

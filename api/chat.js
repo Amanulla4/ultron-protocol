@@ -1,7 +1,7 @@
 import dotenv from "dotenv";
 import { BadRequest, validateBody } from "./_lib/validate.js";
 import { UpstreamError, callModel, tavilySearch } from "./_lib/upstream.js";
-import { buildMessages } from "./_lib/prompts.js";
+import { buildMessages, isWrittenOnce } from "./_lib/prompts.js";
 import { createReplyStream } from "./_lib/replyStream.js";
 import { checkRateLimit, clientIp } from "./_lib/rateLimit.js";
 
@@ -58,9 +58,9 @@ function pickSources(sources) {
 const isToolFailure = (err) => err instanceof UpstreamError && err.reason === "tool_use_failed";
 
 // Records token use and call count for the log line. `stats` never holds any text.
-async function trackedCall(stats, failed, send, messages, { canRetry = true, ...options }) {
+async function trackedCall(stats, failed, send, messages, { canRetry = true, once, ...options }) {
   stats.model_calls++;
-  const stream = createReplyStream(send);
+  const stream = createReplyStream(send, once);
   const reply = await callModel(messages, { ...options, failed, onText: stream.push });
   if (failed.size) stats.fallback_reason = [...failed.values()].join(",");
   stats.model = reply.model;
@@ -72,13 +72,14 @@ async function trackedCall(stats, failed, send, messages, { canRetry = true, ...
 
 async function generateReply(input, stats, send) {
   const messages = buildMessages(input);
+  const once = isWrittenOnce(input);
   const failed = new Map();
   let searchResults = "";
   let sources;
   let result = { text: "" };
 
   try {
-    const first = await trackedCall(stats, failed, send, messages, { tools: input.mode === "chat" && !input.nudge ? tools : undefined });
+    const first = await trackedCall(stats, failed, send, messages, { once, tools: input.mode === "chat" && !input.nudge ? tools : undefined });
     const { content, toolCalls } = first.reply;
 
     if (toolCalls.length) {
@@ -94,7 +95,7 @@ async function generateReply(input, stats, send) {
         ...messages,
         { role: "assistant", content, tool_calls: toolCalls.map(({ index: _, ...call }) => call) },
         ...toolCalls.map((call, i) => ({ role: "tool", tool_call_id: call.id, content: results[i].text })),
-      ], {});
+      ], { once });
       result = second.result;
     } else {
       result = first.result;
@@ -108,7 +109,7 @@ async function generateReply(input, stats, send) {
   const plain = searchResults
     ? [...messages, { role: "system", content: `Live search results, for reference only:\n${searchResults}` }]
     : messages;
-  ({ result } = await trackedCall(stats, failed, send, plain, { maxTokens: 2000, canRetry: false }));
+  ({ result } = await trackedCall(stats, failed, send, plain, { once, maxTokens: 2000, canRetry: false }));
   if (!result.text) throw new UpstreamError("empty", "empty_reply");
   return { ...result, sources };
 }
@@ -169,6 +170,7 @@ export default async function handler(req, res) {
     return finish(400, { error, code: "bad_request" });
   }
   stats.mode = input.mode;
+  if (input.language) stats.language = input.language;
   if (input.nudge) stats.nudge = true;
   const file = input.file || input.history?.findLast((item) => item.file)?.file;
   if (file) stats.file = file.pdf ? "pdf" : "text";

@@ -25,7 +25,7 @@ export default function ChatBubble({ message, onEdit, onRegenerate }) {
               <span className="truncate">{file.name}</span>
             </p>
           )}
-          <p className="px-4 py-3 leading-relaxed break-words whitespace-pre-wrap text-silver">{shown}</p>
+          <p dir="auto" className="px-4 py-3 leading-relaxed break-words whitespace-pre-wrap text-silver">{shown}</p>
         </div>
         {onEdit && (
           <button onClick={onEdit} className={ACTION}>
@@ -41,12 +41,12 @@ export default function ChatBubble({ message, onEdit, onRegenerate }) {
   return (
     <div className="min-w-0">
       {talk.trim() && (
-        <div className="space-y-4 font-display text-[1.375rem] leading-[1.4] break-words text-bright sm:text-2xl sm:leading-[1.4]">
+        <div dir="auto" className="space-y-4 font-display text-[1.375rem] leading-[1.4] break-words text-bright sm:text-2xl sm:leading-[1.4]">
           <Markdown text={talk} />
         </div>
       )}
       {detail && (
-        <div className="mt-5 space-y-4 leading-relaxed break-words text-silver">
+        <div dir="auto" className="mt-5 space-y-4 leading-relaxed break-words text-silver">
           <Markdown text={detail} />
         </div>
       )}

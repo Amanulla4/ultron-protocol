@@ -1,10 +1,11 @@
 import React, { useState, useRef, useEffect } from "react";
-import { ArrowUp, AudioLines, FileText, Volume2, VolumeX, Mic, MicOff, NotebookPen, Square, Trash2, X } from "lucide-react";
+import { ArrowUp, AudioLines, FileText, Volume2, VolumeX, Mic, MicOff, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
 import AttachMenu from "./AttachMenu";
 import BackButton from "./BackButton";
 import CallScreen from "./CallScreen";
 import ChatBubble from "./ChatBubble";
 import MemoryPanel from "./MemoryPanel";
+import SettingsPanel from "./SettingsPanel";
 import Waveform from "./Waveform";
 import { isSpeaking, startSpeech, stopSpeaking } from "../utils/speak";
 import { playBlip, playGlitchBurst, playTick } from "../utils/sounds";
@@ -69,6 +70,7 @@ export default function ChatScreen({ onBack }) {
   const inCallRef = useRef(false);
   const [memory, setMemory] = useState(loadMemory);
   const [memoryOpen, setMemoryOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const memoryRef = useRef(memory);
   const [attachment, setAttachment] = useState(null);
   const [attachError, setAttachError] = useState("");
@@ -372,7 +374,7 @@ export default function ChatScreen({ onBack }) {
     setInCall(open);
   }
 
-  const busy = loading || error || inCall || listening || input || attachment || memoryOpen || messages.at(-1)?.typing;
+  const busy = loading || error || inCall || listening || input || attachment || memoryOpen || settingsOpen || messages.at(-1)?.typing;
   const quietMs = busy ? undefined : quietLimit(messages);
   const nudgeRef = useRef(nudge);
   useEffect(() => {
@@ -410,13 +412,13 @@ export default function ChatScreen({ onBack }) {
         <button
           onClick={() => {
             playBlip();
-            setMemoryOpen(true);
+            setSettingsOpen(true);
           }}
           className="grid size-11 shrink-0 place-items-center rounded-full text-mute transition-colors hover:text-bright"
-          title="Ultron ko kya yaad hai"
-          aria-label="Ultron ko kya yaad hai"
+          title="Settings"
+          aria-label="Settings"
         >
-          <NotebookPen size={18} />
+          <SlidersHorizontal size={18} />
         </button>
         {messages.length > 0 && (
           <button
@@ -490,6 +492,15 @@ export default function ChatScreen({ onBack }) {
           onNudge={(options) => nudge({ aloud: true, ...options })}
           line={messages.at(-1)?.role === "ultron" ? messages.at(-1).shown : ""}
           onClose={() => toggleCall(false)}
+        />
+      )}
+      {settingsOpen && (
+        <SettingsPanel
+          onMemory={() => {
+            setSettingsOpen(false);
+            setMemoryOpen(true);
+          }}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
       {memoryOpen && <MemoryPanel memory={memory} onChange={changeMemory} onClose={() => setMemoryOpen(false)} />}

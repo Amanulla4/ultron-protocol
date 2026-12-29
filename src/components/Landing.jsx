@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { Smartphone } from "lucide-react";
+import { SlidersHorizontal, Smartphone } from "lucide-react";
 import { playPulse, playBlip } from "../utils/sounds";
 import { install, useInstall } from "../utils/install";
+import SettingsPanel from "./SettingsPanel";
 import { PRIMARY } from "./styles";
 
 export default function Landing({ onEnterChat, onEnterRoast, onEnterBattle, onEnterPredict, onEnterOrigin }) {
   const installWay = useInstall();
   const [showSteps, setShowSteps] = useState(false);
+
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     playPulse();
@@ -25,7 +28,19 @@ export default function Landing({ onEnterChat, onEnterRoast, onEnterBattle, onEn
   ];
 
   return (
-    <div className="lamplit flex min-h-dvh w-full flex-col">
+    <div className="lamplit relative flex min-h-dvh w-full flex-col">
+      <button
+        onClick={() => {
+          playBlip();
+          setSettingsOpen(true);
+        }}
+        title="Settings"
+        aria-label="Settings"
+        className="absolute top-3 right-4 grid size-11 place-items-center rounded-full text-mute transition-colors hover:text-bright"
+      >
+        <SlidersHorizontal size={19} />
+      </button>
+      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
       <main className="mx-auto grid w-full max-w-6xl flex-1 content-between gap-12 px-7 pt-16 lg:grid-cols-[1.3fr_1fr] lg:content-center lg:items-end lg:gap-20 lg:px-12">
         <div className="self-center">
           <h1 className="font-display text-[clamp(3.25rem,16vw,6.5rem)] leading-[0.98] tracking-tight text-bright">

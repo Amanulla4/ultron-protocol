@@ -31,7 +31,7 @@ export default function ModeScreen({ kind, title, intro, onBack, reply, onRetry,
 
         {text && (
           <section ref={reveal} className="mt-10 border-t border-line pt-8">
-            <p className="font-display text-2xl leading-snug break-words whitespace-pre-line text-bright sm:text-[1.75rem]">
+            <p dir="auto" className="font-display text-2xl leading-snug break-words whitespace-pre-line text-bright sm:text-[1.75rem]">
               {text}
               {!answer && <Caret />}
             </p>

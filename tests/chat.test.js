@@ -578,3 +578,35 @@ it("tells English sentences from Hinglish and other languages", () => {
     assert.equal(isEnglish(text), false, text);
   }
 });
+
+describe("a fixed language", () => {
+  const last = (i = 0) => groqCalls()[i].body.messages.at(-1).content;
+
+  it("wins over the language of the message, in every mode", async () => {
+    mockFetch({ groq: Array.from({ length: 4 }, () => answer("ok")) });
+    await send({ mode: "chat", message: "What should I do now?", language: "ta" });
+    await send({ mode: "roast", name: "Aman", language: "ta" });
+    await send({ mode: "chat", message: "What should I do now?", language: "hinglish" });
+    await send({ mode: "chat", message: "What should I do now?", language: "auto" });
+    assert.match(last(0), /They chose Tamil/);
+    assert.match(last(1), /They chose Tamil/);
+    assert.match(last(2), /They chose Hinglish/);
+    assert.match(last(3), /latest message is in English/);
+  });
+
+  it("shows Hindi in its own script while it is being written", async () => {
+    const text = "तुम्हें जवाब पहले से पता है। बस मुझसे सुनना चाहते हो।";
+    mockFetch({ groq: [answer(text)] });
+    const history = [{ role: "user", content: "hi" }, { role: "assistant", content: "Haan", speech: "हाँ" }];
+    const { events, body } = await send({ mode: "chat", message: "kya karu", language: "hi", history });
+    assert.deepEqual([body.text, body.speech], [text, text]);
+    assert.ok(events.filter((e) => e.text && !e.done).length > 2);
+    assert.equal(groqCalls()[0].body.messages.at(-3).content, "Haan");
+  });
+
+  it("must be one from the list", async () => {
+    for (const language of ["xx", "constructor", 5]) {
+      assert.equal((await send({ mode: "chat", message: "hi", language })).statusCode, 400);
+    }
+  });
+});

@@ -22,6 +22,10 @@ stopped or asked for again, and the last message can be edited.
 When the visitor goes quiet in the chat, Ultron speaks first, at most twice in a row
 (`QUIET_MS` in `src/components/ChatScreen.jsx`).
 
+The settings button (`src/components/SettingsPanel.jsx`, saved in the browser by `src/utils/settings.js`)
+holds the reply language, which applies to every mode and to the mic. The languages are listed in
+`src/utils/languages.js`.
+
 Results can be shared or downloaded as an image card. Chat history is stored only in the
 visitor's browser, and the delete button in the chat header clears it. So is what Ultron
 remembers about the visitor (name and facts from the chat), which the notebook button shows
@@ -86,6 +90,9 @@ add a Vercel Firewall rule as the shared limit. The Hobby plan includes one:
 | `roast` | `name` (60), `fact` (300, optional) |
 | `battle` | `players`: a list of two `{ name, fact, image }`, each with a `name` or an `image` |
 | `predict`, `origin` | `message` (1000) |
+
+Every mode also takes `language`, one of the ids in `src/utils/languages.js`. Without it, or with
+`auto`, the reply follows the language of the message.
 
 Only the last 20 history items are used. Each `role` must be `user` or `assistant`, and
 each `content` can have up to 6000 characters. An `image` is a JPEG as a base64 data URL, and

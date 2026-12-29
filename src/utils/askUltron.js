@@ -1,3 +1,5 @@
+import { getSettings } from "./settings.js";
+
 // Longer than the server normally needs, even for a long written answer after a search.
 const TIMEOUT_MS = 70_000;
 
@@ -53,7 +55,7 @@ export async function askUltron(payload, { onText, onSpeech, onSearch, signal } 
     res = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ ...payload, language: getSettings().language }),
       signal: controller.signal,
     });
     if (!res.ok) {

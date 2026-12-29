@@ -23,7 +23,8 @@ function takePart(pending, size, last) {
 // Turns the model's raw output into events while it is still being written:
 //   { say, token }  the next part of the spoken version, ready for /api/speak
 //   { text }        everything to show so far, with Markdown in the written part
-export function createReplyStream(send) {
+// `once` is passed on to parseReply.
+export function createReplyStream(send, once = false) {
   let raw = "";
   let spoken = 0;
   let parts = 0;
@@ -36,7 +37,7 @@ export function createReplyStream(send) {
   }
 
   function update(last) {
-    const reply = parseReply(raw, !last);
+    const reply = parseReply(raw, !last, once);
     const { source, talkDone } = reply;
     for (;;) {
       const pending = source.slice(spoken);
