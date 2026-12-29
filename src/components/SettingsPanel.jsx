@@ -8,6 +8,36 @@ import { changeSettings, useSettings } from "../utils/settings";
 
 const ROW = "border-t border-line py-4";
 
+function Choice({ title, name, options }) {
+  const settings = useSettings();
+  return (
+    <fieldset className={ROW}>
+      <legend className="float-left mb-2 w-full text-bright">{title}</legend>
+      <div className="clear-both flex rounded-full border border-line bg-panel p-1">
+        {options.map(([value, label]) => (
+          <label
+            key={value}
+            className="flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-full px-2 text-center text-[0.9375rem] text-mute transition-colors hover:text-bright has-checked:bg-blood has-checked:text-white has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ember"
+          >
+            <input
+              type="radio"
+              name={name}
+              value={value}
+              checked={settings[name] === value}
+              onChange={() => changeSettings({ [name]: value })}
+              className="sr-only"
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+const THEMES = [["dark", "Raat"], ["light", "Din"]];
+const SIZES = [["normal", "Normal"], ["large", "Bada"], ["larger", "Aur bada"]];
+
 const EXPORT_NOTES = {
   saved: "File save ho gayi.",
   shared: "",
@@ -87,6 +117,9 @@ export default function SettingsPanel({ onMemory, messages = [], onClose }) {
             {settings.nudge ? "Chat mein 30 se 45 second baad, call par thoda jaldi." : "Ab wo tabhi bolega jab tum kuch bologe."}
           </p>
         </div>
+
+        <Choice title="Rang" name="theme" options={THEMES} />
+        <Choice title="Likhaai" name="size" options={SIZES} />
 
         {messages.length > 0 && <ChatExport messages={messages} />}
 

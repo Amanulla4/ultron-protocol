@@ -9,6 +9,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#15171a" />
     <meta name="description" content="A fan-made Hinglish AI experience. Chat with Ultron, get roasted, hear your future, or discover your villain origin." />
+    <script>
+      // Before the first paint, so a light page does not flash dark. The rest is in src/utils/settings.js.
+      try {
+        document.documentElement.dataset.theme = JSON.parse(localStorage.getItem("ultron-settings-v1")).theme;
+      } catch {}
+    </script>
     <title>Ultron Protocol</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

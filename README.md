@@ -23,7 +23,7 @@ When the visitor goes quiet in the chat, Ultron speaks first, at most twice in a
 (`QUIET_MS` in `src/components/ChatScreen.jsx`). A switch in the settings turns this off.
 
 The settings button (`src/components/SettingsPanel.jsx`, saved in the browser by `src/utils/settings.js`)
-holds that switch and the reply language, which applies to every mode and to the mic. The languages are listed in
+holds that switch, a dark or light theme, the text size, and the reply language, which applies to every mode and to the mic. The languages are listed in
 `src/utils/languages.js`.
 
 The same panel shares or saves the whole chat as a text file (`src/utils/exportChat.js`).

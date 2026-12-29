@@ -7,6 +7,8 @@ const KEY = "ultron-settings-v1";
 const CHOICES = {
   language: ["auto", ...Object.keys(LANGUAGES)],
   nudge: [true, false], // whether Ultron speaks first after a silence
+  theme: ["dark", "light"],
+  size: ["normal", "large", "larger"],
 };
 
 // Storage can be blocked or hand-edited, so anything unknown becomes the default.
@@ -25,6 +27,17 @@ function load() {
 }
 
 let settings = load();
+
+const FONT_SIZES = { normal: "", large: "112.5%", larger: "125%" };
+
+// Everything is measured in rem, so the size of the root text scales the whole app.
+export function applySettings() {
+  const root = document.documentElement;
+  root.dataset.theme = settings.theme;
+  root.style.fontSize = FONT_SIZES[settings.size];
+  document.querySelector('meta[name="theme-color"]').content = getComputedStyle(root).getPropertyValue("--color-ink").trim();
+}
+
 const listeners = new Set();
 
 export const getSettings = () => settings;
@@ -36,6 +49,7 @@ export function changeSettings(fields) {
   } catch {
     // It still holds until the page closes.
   }
+  applySettings();
   listeners.forEach((listener) => listener());
 }
 

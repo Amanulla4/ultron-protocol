@@ -15,6 +15,24 @@
   --color-ember: #e25a64;
 }
 
+:root {
+  --lamp: #3a4046;
+  color-scheme: dark;
+}
+
+/* The same room by day. `ink` stays the background and `bright` the strongest text. */
+:root[data-theme="light"] {
+  --color-ink: #e6e9ec;
+  --color-panel: #f7f8f9;
+  --color-line: #c3c9cf;
+  --color-mute: #565e66;
+  --color-silver: #2f353b;
+  --color-bright: #15171a;
+  --color-ember: #ab1f2b;
+  --lamp: #ffffff;
+  color-scheme: light;
+}
+
 html {
   background: var(--color-ink);
   color: var(--color-silver);
@@ -36,7 +54,7 @@ button:disabled {
 
 /* One soft light from the upper right, like a lamp in a dark room. */
 @utility lamplit {
-  background: radial-gradient(420px 320px at 78% 0, #3a4046, transparent 72%) no-repeat var(--color-ink);
+  background: radial-gradient(420px 320px at 78% 0, var(--lamp), transparent 72%) no-repeat var(--color-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
