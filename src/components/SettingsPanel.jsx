@@ -1,14 +1,52 @@
-import React from "react";
-import { ChevronRight, NotebookPen } from "lucide-react";
+import React, { useState } from "react";
+import { ChevronRight, Download, NotebookPen, Share2 } from "lucide-react";
 import Dialog from "./Dialog";
 import { FIELD } from "./styles";
 import { LANGUAGES } from "../utils/languages";
+import { saveChatFile, shareChat } from "../utils/exportChat";
 import { changeSettings, useSettings } from "../utils/settings";
 
 const ROW = "border-t border-line py-4";
 
-// `onMemory` is given only in the chat.
-export default function SettingsPanel({ onMemory, onClose }) {
+const EXPORT_NOTES = {
+  saved: "File save ho gayi.",
+  shared: "",
+  cancelled: "",
+  copied: "Poori chat copy ho gayi, ab kahin bhi paste karo.",
+};
+const ACTION = "flex min-h-11 items-center gap-2 text-silver transition-colors hover:text-bright";
+
+function ChatExport({ messages }) {
+  const [note, setNote] = useState("");
+
+  async function run(action) {
+    try {
+      setNote(EXPORT_NOTES[await action(messages)]);
+    } catch {
+      setNote("Nahi ho paya, dobara try karo.");
+    }
+  }
+
+  return (
+    <div className={ROW}>
+      <p className="text-bright">Poori chat</p>
+      <div className="flex flex-wrap gap-x-6">
+        <button onClick={() => run(shareChat)} className={ACTION}>
+          <Share2 size={17} /> Share karo
+        </button>
+        <button onClick={() => run(saveChatFile)} className={ACTION}>
+          <Download size={17} /> File save karo
+        </button>
+      </div>
+      <p role="status" className="text-sm leading-snug text-mute">
+        {note}
+      </p>
+    </div>
+  );
+}
+
+// `onMemory` and `messages` are given only in the chat.
+export default function SettingsPanel({ onMemory, messages = [], onClose }) {
   const settings = useSettings();
 
   return (
@@ -49,6 +87,8 @@ export default function SettingsPanel({ onMemory, onClose }) {
             {settings.nudge ? "Chat mein 30 se 45 second baad, call par thoda jaldi." : "Ab wo tabhi bolega jab tum kuch bologe."}
           </p>
         </div>
+
+        {messages.length > 0 && <ChatExport messages={messages} />}
 
         {onMemory && (
           <button onClick={onMemory} className={`${ROW} flex min-h-14 w-full items-center gap-3 text-left text-bright hover:text-ember`}>

@@ -1,3 +1,5 @@
+import { saveFile } from "./saveFile.js";
+
 const SITE = "ultron-protocol.vercel.app";
 const SIZE = 1080;
 const EDGE = 90;
@@ -113,18 +115,6 @@ async function createCard(text, kind, title) {
   const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw new Error("card could not be created");
   return new File([blob], `ultron-${kind}.png`, { type: "image/png" });
-}
-
-function saveFile(file) {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement("a");
-  link.download = file.name;
-  link.href = url;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Safari still reads the URL shortly after the click.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export async function downloadCard(text, kind, title) {

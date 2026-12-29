@@ -26,6 +26,8 @@ The settings button (`src/components/SettingsPanel.jsx`, saved in the browser by
 holds that switch and the reply language, which applies to every mode and to the mic. The languages are listed in
 `src/utils/languages.js`.
 
+The same panel shares or saves the whole chat as a text file (`src/utils/exportChat.js`).
+
 Results can be shared or downloaded as an image card. Chat history is stored only in the
 visitor's browser, and the delete button in the chat header clears it. So is what Ultron
 remembers about the visitor (name and facts from the chat), which the notebook button shows

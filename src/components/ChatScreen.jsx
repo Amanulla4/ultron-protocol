@@ -498,6 +498,7 @@ export default function ChatScreen({ onBack }) {
       )}
       {settingsOpen && (
         <SettingsPanel
+          messages={messages}
           onMemory={() => {
             setSettingsOpen(false);
             setMemoryOpen(true);
