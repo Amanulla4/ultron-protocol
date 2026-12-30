@@ -149,6 +149,10 @@ Each request that reaches the handler writes one JSON line, visible under **Logs
 Failures add `error` and `reason`. Message text, names, search queries and IP addresses
 are never logged.
 
+The Hobby plan keeps these lines for only an hour. To see which modes are used over time, Vercel Web
+Analytics counts the views of each page (**Analytics** in Vercel). The script is in `index.html`,
+sets no cookies and is free up to 50,000 views a month.
+
 ## Disclaimer
 
 This is an unofficial fan project, not affiliated with or endorsed by Marvel or Disney.
