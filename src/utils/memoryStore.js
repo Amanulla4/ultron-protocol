@@ -1,7 +1,7 @@
 const KEY = "ultron-memory-v1";
 
 // Same limits as api/_lib/validate.js
-export const MAX_FACTS = 25;
+const MAX_FACTS = 25;
 const FACT_CHARS = 120;
 const NAME_CHARS = 60;
 

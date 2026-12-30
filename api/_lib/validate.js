@@ -1,6 +1,6 @@
 import { LANGUAGES } from "../../src/utils/languages.js";
 
-export const MODES = ["chat", "roast", "predict", "origin", "battle", "briefing"];
+const MODES = ["chat", "roast", "predict", "origin", "battle", "briefing"];
 
 export const LIMITS = {
   message: 1000,

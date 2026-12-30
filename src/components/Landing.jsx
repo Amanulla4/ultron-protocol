@@ -8,7 +8,6 @@ import { PRIMARY } from "./styles";
 export default function Landing({ onEnterChat, onEnterRoast, onEnterBattle, onEnterBriefing, onEnterPredict, onEnterOrigin }) {
   const installWay = useInstall();
   const [showSteps, setShowSteps] = useState(false);
-
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
