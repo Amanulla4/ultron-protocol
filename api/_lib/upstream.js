@@ -15,15 +15,18 @@ const VOICE_MODEL = "s2.1-pro-free";
 // The same rate is set in src/utils/pcm.js.
 const VOICE_SAMPLE_RATE = 32_000;
 
-// Who speaks in which mode. All were made from a description (`"source": "voice_design"` in
-// https://api.fish.audio/model/<id>), so none is a copy of a real person. Keep it that way.
+// Who speaks in which mode, and in what tone. Fish Audio reads the words in brackets as a
+// direction and does not say them. All speakers were made from a description
+// (`"source": "voice_design"` in https://api.fish.audio/model/<id>), so none is a copy of a real
+// person. Keep it that way, and avoid the ones made for assistants or customer support: they
+// sound like a phone menu.
 const VOICES = {
-  chat: "415d226c2e25440fbd46918a0db4e96c", // "Kabir 2": deep, dry, unhurried
-  roast: "f62f9a93674e4f1bb29ff246bb69270e", // "Laksh dev.": young, punchy, playful
-  battle: "8e9b6158696349248c7c3d6e051bcc8d", // "Ajit": fast, dramatic narrator
-  briefing: "b080019dc38545f39def724726386d30", // "Vihaan": clear and confident
-  predict: "dff65acc18f64339996dfc30144bf176", // "Kry": slow, deep, like an old epic
-  origin: "28dcd01c14684153842b6d0b4713af80", // "Sanjay": warm man in his sixties
+  chat: { id: "415d226c2e25440fbd46918a0db4e96c", tone: "[relaxed, talking to an old friend]" }, // "Kabir 2"
+  roast: { id: "f62f9a93674e4f1bb29ff246bb69270e", tone: "[teasing a friend, amused]" }, // "Laksh dev."
+  battle: { id: "8e9b6158696349248c7c3d6e051bcc8d", tone: "[excited, enjoying it]" }, // "Ajit"
+  briefing: { id: "493039e922604f8c9c76721040d68cec", tone: "[casual, telling a friend the news]" }, // "fact"
+  predict: { id: "dff65acc18f64339996dfc30144bf176", tone: "[low voice, slow and knowing]" }, // "Kry"
+  origin: { id: "a6644803d47e498bbfea0c11e62074d5", tone: "[telling a story to a friend, warm]" }, // "Anish test"
 };
 
 const GROQ = { url: "https://api.groq.com/openai/v1/chat/completions", key: "GROQ_API_KEY", timeoutMs: GROQ_TIMEOUT_MS };
@@ -297,23 +300,27 @@ export async function cityWeather(city) {
 
 // Yields the spoken text as raw samples, as fast as Fish Audio makes them.
 export async function* fishSpeech(text, mode) {
-  const usual = process.env.FISH_VOICE_ID || VOICES.chat;
-  const voices = mode === "chat" ? [usual] : [VOICES[mode] || usual, usual];
+  const { id, tone } = VOICES[mode] || VOICES.chat;
+  const usual = process.env.FISH_VOICE_ID || VOICES.chat.id;
+  const voice = id === VOICES.chat.id ? usual : id;
   const signal = AbortSignal.timeout(FISH_TIMEOUT_MS);
+  const ask = (reference_id) =>
+    request("https://api.fish.audio/v1/tts", {
+      headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: VOICE_MODEL },
+      body: { text: `${tone} ${text}`, reference_id, format: "pcm", sample_rate: VOICE_SAMPLE_RATE, latency: "normal", temperature: 0.85 },
+      signal,
+    });
   try {
-    let res = await askFish(text, voices[0], signal);
+    let res = await ask(voice);
+    if (res.status === 429) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      res = await ask(voice);
+    }
     // The people who made these voices can delete them. Then the usual one takes over.
-    if ([400, 404].includes(res.status) && voices[1]) res = await askFish(text, voices[1], signal);
+    if ([400, 404].includes(res.status) && voice !== usual) res = await ask(usual);
     if (!res.ok) throw new UpstreamError(res.status === 429 ? "busy" : "upstream", `http_${res.status}`);
     yield* res.body;
   } catch (err) {
     throw err instanceof UpstreamError ? err : networkError(err);
   }
 }
-
-const askFish = (text, voice, signal) =>
-  request("https://api.fish.audio/v1/tts", {
-    headers: { Authorization: `Bearer ${process.env.FISH_API_KEY}`, model: VOICE_MODEL },
-    body: { text, reference_id: voice, format: "pcm", sample_rate: VOICE_SAMPLE_RATE, latency: "balanced" },
-    signal,
-  });

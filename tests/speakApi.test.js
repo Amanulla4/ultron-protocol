@@ -46,7 +46,8 @@ it("returns audio for text signed by the chat API", async () => {
   assert.equal(res.statusCode, 200);
   assert.equal(res.headers["Content-Type"], "application/octet-stream");
   assert.deepEqual([res.body, res.ended], ["pcm", true]);
-  assert.equal(calls[0].body.text, SPEECH);
+  assert.match(calls[0].body.text, /^\[[a-z ,]+\] /);
+  assert.ok(calls[0].body.text.endsWith(SPEECH));
   assert.equal(calls[0].headers.model, "s2.1-pro-free");
   assert.equal(logs.length, 1);
   assert.doesNotMatch(logs[0], /क्या/);

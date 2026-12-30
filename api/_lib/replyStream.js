@@ -3,9 +3,10 @@ import { parseReply } from "./prompts.js";
 import { createVoiceToken } from "./voiceToken.js";
 
 // Each part is voiced by its own request. The first is short so the voice starts early, and
-// later ones grow because Fish Audio allows 5 requests at a time.
-const PART_SIZES = [30, 90, 160, 240];
-const MAX_PART = 300;
+// later ones are long, because every new part starts its melody afresh and Fish Audio allows
+// 5 requests at a time.
+const PART_SIZES = [30, 180, 280];
+const MAX_PART = 400;
 const SENTENCE_END = /[.!?।]+["”'’)]*(?=\s)|[。！？]+["”'’)]*/g;
 
 // Takes the next part off the front of `pending`, or returns null if none is complete yet.

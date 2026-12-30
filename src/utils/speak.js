@@ -199,7 +199,7 @@ const PIECE = 0.1; // smallest piece worth its own audio node
 // unlocked, because phones block a new <audio> element that starts after a network request.
 function createPlayer(signal, onStart, sound) {
   const ctx = getCtx();
-  const voice = createUltronVoice(ctx, sound, getAnalyser(ctx));
+  const voice = createUltronVoice(ctx, getAnalyser(ctx));
   let nextTime = 0;
   let last = Promise.resolve();
   signal.addEventListener("abort", () => {
@@ -249,7 +249,7 @@ function createPlayer(signal, onStart, sound) {
       await unlessStopped(signal, last);
       if (signal.aborted) return;
       playing = false;
-      setTimeout(voice.close, voice.tailMs);
+      setTimeout(voice.close, 300);
     },
   };
 }
